@@ -247,6 +247,38 @@ td.r,th.r{text-align:right}
   .content{padding-left:13px;padding-right:13px}
 }
 .hide{display:none!important}
+
+/* ---------- Gate: bloqueo por PIN + bienvenida ---------- */
+#gate{position:fixed;inset:0;z-index:500;background:var(--bg);display:none;overflow-y:auto}
+#gate.on{display:block}
+.gate-wrap{min-height:100%;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:30px 20px calc(30px + env(safe-area-inset-bottom));max-width:430px;margin:0 auto;text-align:center}
+.gate-logo{width:56px;height:56px;border-radius:15px;background:var(--accent);display:grid;place-items:center;color:var(--on-accent);margin-bottom:18px}
+.gate-logo svg{width:30px;height:30px}
+.gate-wrap h2{font-size:22px;margin-bottom:6px}
+.gate-wrap .lead{color:var(--text-dim);font-size:14.5px;margin-bottom:22px;max-width:360px}
+.pin-dots{display:flex;gap:14px;justify-content:center;margin:6px 0 20px}
+.pin-dots i{width:15px;height:15px;border-radius:50%;border:2px solid var(--border-strong);transition:.12s}
+.pin-dots i.full{background:var(--accent);border-color:var(--accent)}
+.pin-dots.err i{border-color:var(--neg);animation:shake .3s}
+@keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-7px)}75%{transform:translateX(7px)}}
+.keypad{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;width:100%;max-width:300px;margin:0 auto}
+.keypad button{aspect-ratio:1.5;border:1px solid var(--border);background:var(--surface);border-radius:14px;font-family:"Sora";font-size:23px;font-weight:600;color:var(--text);box-shadow:var(--shadow)}
+.keypad button:hover{background:var(--surface-2)}
+.keypad button:active{transform:scale(.96)}
+.keypad button.fn{font-size:14px;font-weight:600;color:var(--text-dim);box-shadow:none;background:transparent;border-color:transparent}
+.keypad button.fn:hover{background:var(--surface-2)}
+.gate-err{color:var(--neg);font-size:13.5px;font-weight:600;min-height:18px;margin-bottom:6px}
+.gate-actions{margin-top:22px;display:flex;flex-direction:column;gap:9px;width:100%;max-width:300px}
+.steps{display:flex;gap:7px;justify-content:center;margin-bottom:22px}
+.steps i{width:28px;height:4px;border-radius:3px;background:var(--border-strong)}
+.steps i.on{background:var(--accent)}
+.gate-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);padding:20px;width:100%;text-align:left}
+.gate-card .field:first-child{margin-top:0}
+.reccode{font-family:"Sora";font-size:22px;font-weight:700;letter-spacing:.06em;background:var(--surface-2);border:1px dashed var(--border-strong);border-radius:12px;padding:16px;text-align:center;margin:4px 0 12px;user-select:all}
+.ob-opt{display:flex;gap:12px;align-items:center;text-align:left;border:1px solid var(--border-strong);border-radius:12px;padding:13px 14px;cursor:pointer;background:var(--surface);width:100%;margin-top:10px}
+.ob-opt:hover{border-color:var(--accent);background:var(--accent-soft)}
+.ob-opt .ic{width:38px;height:38px;border-radius:10px;background:var(--accent-soft);color:var(--accent-strong);display:grid;place-items:center;flex:none}
+.ob-opt b{display:block;font-size:15px}.ob-opt small{color:var(--text-dim);font-size:12.5px}
 </style>
 </head>
 <body>
@@ -275,6 +307,8 @@ td.r,th.r{text-align:right}
 </div>
 
 <nav class="mobilebar" id="mobilebar"></nav>
+
+<div id="gate" aria-hidden="true"></div>
 
 <div class="scrim" id="scrim">
   <div class="modal" id="modal" role="dialog" aria-modal="true"></div>
@@ -312,14 +346,18 @@ let S=load();
 let ui={view:"inicio", cur:"CRC", clienteSel:null};
 
 function blank(){
-  return {version:1, seeded:false, noteDismissed:false,
-    profile:{nombre:"", theme:"auto", displayCur:"CRC"},
+  return {version:1, seeded:false, noteDismissed:false, onboarded:false, security:null,
+    profile:{nombre:"", theme:"auto", displayCur:"CRC", gdriveClientId:"", gdriveLast:""},
     accounts:[], clients:[], receivables:[], movements:[],
     catIng:[...CAT_ING], catGas:[...CAT_GAS]};
 }
 function load(){
-  try{const raw=localStorage.getItem(KEY);if(raw){const d=JSON.parse(raw);return Object.assign(blank(),d);}}catch(e){}
-  const s=blank(); seed(s); s.seeded=true; try{localStorage.setItem(KEY,JSON.stringify(s));}catch(e){} return s;
+  try{const raw=localStorage.getItem(KEY);if(raw){const d=JSON.parse(raw);const s=Object.assign(blank(),d);
+    s.profile=Object.assign({nombre:"",theme:"auto",displayCur:"CRC",gdriveClientId:"",gdriveLast:""},d.profile||{});
+    // migración: datos guardados por una versión anterior ya pasaron la bienvenida
+    if(d.onboarded===undefined)s.onboarded=(s.seeded||s.accounts.length||s.clients.length||s.movements.length)?true:false;
+    return s;}}catch(e){}
+  return blank(); // instalación nueva: sin ejemplos; se muestra la bienvenida (onboarding)
 }
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){toast("No se pudo guardar localmente");}}
 
@@ -793,6 +831,18 @@ function viewConfig(){
   </div>
 
   <div class="card pad" style="margin-bottom:16px">
+    <h2 style="font-size:16px;margin-bottom:4px">Seguridad · PIN de inicio</h2>
+    ${S.security&&S.security.pinHash?`
+      <p class="hint" style="color:var(--text-dim);margin-bottom:12px">La app pide un PIN de ${S.security.pinLen||4} dígitos al abrirse. Recuperación por código${S.security.qHash?" y pregunta de seguridad":""} activada.</p>
+      <div style="display:flex;gap:9px;flex-wrap:wrap">
+        <button class="btn" onclick="cfgChangePin()">${svgIco('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',16)}Cambiar PIN</button>
+        <button class="btn danger" onclick="cfgRemovePin()">Quitar PIN</button>
+      </div>`:`
+      <p class="hint" style="color:var(--text-dim);margin-bottom:12px">Protege tu información con un PIN que se pide al abrir la app. Incluye código de recuperación por si lo olvidas.</p>
+      <button class="btn primary" onclick="cfgSetupPin()">${svgIco('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',16)}Configurar PIN</button>`}
+  </div>
+
+  <div class="card pad" style="margin-bottom:16px">
     <h2 style="font-size:16px;margin-bottom:4px">Datos y respaldo</h2>
     <p class="hint" style="color:var(--text-dim);margin-bottom:12px">Tus datos se guardan en este dispositivo. Para pasarlos a otro (Android ↔ Windows) o conservarlos seguros, descarga un respaldo y restáuralo en el otro equipo.</p>
     <div style="display:flex;gap:9px;flex-wrap:wrap">
@@ -802,6 +852,21 @@ function viewConfig(){
       <button class="btn" onclick="exportCSV('cobrar')">CSV por cobrar</button>
     </div>
     <p class="hint" style="color:var(--text-faint);margin-top:12px;font-size:12.5px">${counts}</p>
+  </div>
+
+  <div class="card pad" style="margin-bottom:16px">
+    <h2 style="font-size:16px;margin-bottom:4px">Respaldo en Google Drive</h2>
+    <p class="hint" style="color:var(--text-dim);margin-bottom:12px">Guarda una copia en tu Google Drive (carpeta privada de la app) y restáurala en cualquier dispositivo. ${S.profile.gdriveLast?`Último respaldo: <b>${fmtDate(S.profile.gdriveLast.slice(0,10))}</b>.`:""}</p>
+    <div style="display:flex;gap:9px;flex-wrap:wrap;margin-bottom:12px">
+      <button class="btn primary" onclick="gdBackup()">${svgIco('<path d="M12 2a5 5 0 0 1 5 5 4 4 0 0 1 2 7.5M7 10a4 4 0 0 0 0 8h10M12 12v6M9 15l3-3 3 3"/>',16)}Respaldar en Drive</button>
+      <button class="btn" onclick="gdRestore()">Restaurar desde Drive</button>
+    </div>
+    <details>
+      <summary style="cursor:pointer;font-size:13.5px;font-weight:600;color:var(--accent-strong)">Configurar Google Drive (una sola vez)</summary>
+      <div class="field" style="margin-top:10px"><label>Google OAuth Client ID</label>
+        <input value="${esc(S.profile.gdriveClientId||"")}" placeholder="xxxxx.apps.googleusercontent.com" onchange="saveGdClientId(this.value)"></div>
+      <p class="hint" style="color:var(--text-faint);font-size:12.5px;margin-top:8px">Crea un ID gratis en Google Cloud Console → «Credenciales» → «ID de cliente OAuth» (tipo «Aplicación web»), habilita la <b>Google Drive API</b> y agrega el dominio de tu sitio (ej. https://kendallcr21.github.io) en «Orígenes de JavaScript autorizados». La conexión con Google funciona en la versión publicada en la web, no dentro de la vista previa de Claude.</p>
+    </details>
   </div>
 
   <div class="card pad" style="margin-bottom:16px">
@@ -1119,6 +1184,337 @@ importJSON=function(){
 </script>
 <script>
 /* ========================================================================
+   SEGURIDAD (PIN), BIENVENIDA (onboarding) y RESPALDO EN GOOGLE DRIVE
+   ======================================================================== */
+const gate=()=>document.getElementById("gate");
+function showGate(html){const g=gate();g.innerHTML=`<div class="gate-wrap">${html}</div>`;g.classList.add("on");g.setAttribute("aria-hidden","false");document.body.style.overflow="hidden";}
+function hideGate(){const g=gate();g.classList.remove("on");g.setAttribute("aria-hidden","true");g.innerHTML="";document.body.style.overflow="";}
+function logoBig(){return `<div class="gate-logo">${svgIco('<path d="M3 7h18M3 12h18M3 17h12"/>',30)}</div>`;}
+
+/* hash con sal usando Web Crypto; respaldo simple si no está disponible */
+async function sha(text){
+  try{const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(text));
+    return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("");}
+  catch(e){let h=5381;for(let i=0;i<text.length;i++)h=((h<<5)+h+text.charCodeAt(i))>>>0;return"f"+h.toString(16);}
+}
+const randSalt=()=>uid()+uid()+uid();
+function randCode(){const a="ABCDEFGHJKLMNPQRSTUVWXYZ23456789";let s="";for(let i=0;i<10;i++){if(i===5)s+="-";s+=a[Math.floor(Math.random()*a.length)];}return s;}
+const normAns=s=>String(s||"").trim().toLowerCase().replace(/\s+/g," ");
+
+/* ---------- Router de arranque ---------- */
+function boot(){
+  if(S.security&&S.security.pinHash){showLock();return;}   // usuario con PIN: pedir PIN
+  if(!S.onboarded){showOnboarding();return;}                // instalación nueva: bienvenida
+  hideGate();render();
+}
+function afterUnlock(){                                      // tras desbloquear/crear PIN
+  if(!S.onboarded){S.onboarded=true;save();}                // tener PIN implica haber iniciado
+  hideGate();render();
+}
+
+/* ========================================================================
+   PANTALLA DE BLOQUEO (PIN)
+   ======================================================================== */
+let lockBuf="", lockFails=0;
+function showLock(){
+  lockBuf="";
+  showGate(`${logoBig()}
+    <h2>Mi Finanzas</h2>
+    <p class="lead">Ingresa tu PIN para continuar</p>
+    <div class="pin-dots" id="pinDots">${[0,1,2,3,4,5].map(i=>`<i data-i="${i}"></i>`).join("")}</div>
+    <div class="gate-err" id="lockErr"></div>
+    ${keypad("onLockKey")}
+    <div class="gate-actions"><button class="btn ghost" onclick="startRecovery()">¿Olvidaste tu PIN?</button></div>`);
+  renderPinDots("pinDots",0,S.security.pinLen||4);
+}
+function keypad(handler){
+  const keys=["1","2","3","4","5","6","7","8","9","borrar","0","ok"];
+  return `<div class="keypad">${keys.map(k=>{
+    if(k==="borrar")return `<button class="fn" onclick="${handler}('del')" aria-label="Borrar">${svgIco('<path d="M21 4H8l-7 8 7 8h13a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zM18 9l-6 6M12 9l6 6"/>',20)}</button>`;
+    if(k==="ok")return `<button class="fn" onclick="${handler}('ok')" aria-label="Aceptar">${svgIco('<path d="M20 6L9 17l-5-5"/>',22)}</button>`;
+    return `<button onclick="${handler}('${k}')">${k}</button>`;
+  }).join("")}</div>`;
+}
+function renderPinDots(id,len,total){const d=document.getElementById(id);if(!d)return;
+  d.querySelectorAll("i").forEach((e,i)=>{e.classList.toggle("full",i<len);e.style.display=i<(total||6)?"":"none";});}
+function onLockKey(k){
+  const errEl=document.getElementById("lockErr");if(errEl)errEl.textContent="";
+  const max=S.security.pinLen||6;
+  if(k==="del")lockBuf=lockBuf.slice(0,-1);
+  else if(k==="ok"){return tryUnlock();}
+  else if(lockBuf.length<max)lockBuf+=k;
+  renderPinDots("pinDots",lockBuf.length,S.security.pinLen||4);
+  if(lockBuf.length===(S.security.pinLen||4))tryUnlock();
+}
+async function tryUnlock(){
+  const h=await sha((S.security.pinSalt||"")+lockBuf);
+  if(h===S.security.pinHash){lockFails=0;afterUnlock();}
+  else{
+    lockFails++;lockBuf="";
+    const dots=document.getElementById("pinDots");if(dots){dots.classList.add("err");setTimeout(()=>dots.classList.remove("err"),320);}
+    renderPinDots("pinDots",0,S.security.pinLen||4);
+    const e=document.getElementById("lockErr");if(e)e.textContent=lockFails>=3?"PIN incorrecto. Si lo olvidaste, usa recuperación.":"PIN incorrecto";
+  }
+}
+
+/* ---------- Recuperación ---------- */
+function startRecovery(){
+  const sec=S.security;const hasQ=sec.qHash&&sec.question;
+  showGate(`${logoBig()}<h2>Recuperar acceso</h2>
+    <p class="lead">Usa tu código de recuperación${hasQ?" o responde tu pregunta de seguridad":""} para crear un PIN nuevo.</p>
+    <div class="gate-card">
+      <div class="field"><label>Código de recuperación</label><input id="recInput" placeholder="XXXXX-XXXXX" autocapitalize="characters" autocomplete="off"></div>
+      ${hasQ?`<div class="field"><label>${esc(sec.question)}</label><input id="recAns" placeholder="Tu respuesta" autocomplete="off"></div>`:""}
+      <div class="gate-err" id="recErr" style="margin-top:8px"></div>
+    </div>
+    <div class="gate-actions">
+      <button class="btn primary" onclick="tryRecover()">Verificar</button>
+      <button class="btn ghost" onclick="showLock()">Volver</button>
+    </div>`);
+}
+async function tryRecover(){
+  const sec=S.security;const code=(document.getElementById("recInput").value||"").trim().toUpperCase();
+  const ansEl=document.getElementById("recAns");const err=document.getElementById("recErr");
+  let ok=false;
+  if(code){const h=await sha((sec.recSalt||"")+code);if(h===sec.recHash)ok=true;}
+  if(!ok&&ansEl&&sec.qHash){const h=await sha((sec.qSalt||"")+normAns(ansEl.value));if(h===sec.qHash)ok=true;}
+  if(!ok){err.textContent="Código o respuesta incorrectos";return;}
+  // correcto: crear nuevo PIN (reutiliza la misma recuperación)
+  setupPin({recovering:true});
+}
+
+/* ========================================================================
+   CONFIGURAR / CAMBIAR PIN  (con verificación = confirmación)
+   ======================================================================== */
+let pinNew="", pinConfirm="", pinStage="set";
+function setupPin(opts){
+  opts=opts||{};pinNew="";pinConfirm="";pinStage="set";
+  _pinOpts=opts;
+  renderPinSetup();
+}
+let _pinOpts={};
+function renderPinSetup(){
+  const setting=pinStage==="set";
+  const buf=setting?pinNew:pinConfirm;
+  const total=setting?6:pinNew.length;
+  showGate(`${logoBig()}
+    <h2>${_pinOpts.recovering?"Nuevo PIN":"Crea tu PIN"}</h2>
+    <p class="lead">${setting?"Elige un PIN de 4 a 6 dígitos para proteger tu información.":"Vuelve a ingresarlo para confirmar."}</p>
+    <div class="pin-dots" id="pinDots2">${Array.from({length:total},()=>`<i></i>`).join("")}</div>
+    <div class="gate-err" id="setErr"></div>
+    ${keypad("onSetKey")}
+    <div class="gate-actions">${setting&&_pinOpts.fromSettings?'<button class="btn ghost" onclick="closePinSetup()">Cancelar</button>':setting&&_pinOpts.onboarding?'<button class="btn ghost" onclick="obSkipPin()">Omitir por ahora</button>':!setting?'<button class="btn ghost" onclick="pinBack()">Volver</button>':''}</div>`);
+  renderDots2(buf.length);
+}
+function renderDots2(n){const d=document.getElementById("pinDots2");if(d)d.querySelectorAll("i").forEach((e,i)=>e.classList.toggle("full",i<n));}
+function onSetKey(k){
+  const err=document.getElementById("setErr");if(err)err.textContent="";
+  if(pinStage==="set"){
+    if(k==="del"){pinNew=pinNew.slice(0,-1);renderDots2(pinNew.length);return;}
+    if(k==="ok"){if(pinNew.length<4){if(err)err.textContent="El PIN debe tener al menos 4 dígitos";return;}pinStage="confirm";pinConfirm="";renderPinSetup();return;}
+    if(pinNew.length<6){pinNew+=k;renderDots2(pinNew.length);
+      if(pinNew.length===6){pinStage="confirm";pinConfirm="";setTimeout(renderPinSetup,140);}}
+    return;
+  }
+  if(k==="del"){pinConfirm=pinConfirm.slice(0,-1);renderDots2(pinConfirm.length);return;}
+  if(k==="ok"){if(pinConfirm.length!==pinNew.length){if(err)err.textContent="Completa la confirmación";return;}return checkConfirm(err);}
+  if(pinConfirm.length<pinNew.length){pinConfirm+=k;renderDots2(pinConfirm.length);
+    if(pinConfirm.length===pinNew.length)checkConfirm(err);}
+}
+function pinBack(){pinStage="set";pinNew="";pinConfirm="";renderPinSetup();}
+function checkConfirm(err){
+  if(pinConfirm!==pinNew){const d=document.getElementById("pinDots2");if(d){d.classList.add("err");setTimeout(()=>d.classList.remove("err"),320);}
+    if(err)err.textContent="Los PIN no coinciden, inténtalo de nuevo";pinStage="set";pinNew="";pinConfirm="";setTimeout(renderPinSetup,360);return;}
+  finishPin();
+}
+async function finishPin(){
+  const salt=randSalt();const pinHash=await sha(salt+pinNew);const pinLen=pinNew.length;
+  if(_pinOpts.recovering){
+    S.security.pinHash=pinHash;S.security.pinSalt=salt;S.security.pinLen=pinLen;save();
+    toast("PIN actualizado");afterUnlock();return;
+  }
+  // nuevo PIN: generar recuperación
+  const code=randCode();const recSalt=randSalt();const recHash=await sha(recSalt+code);
+  S.security={pinHash,pinSalt:salt,pinLen,recHash,recSalt};save();
+  showRecoveryCode(code);
+}
+function showRecoveryCode(code){
+  showGate(`<div style="width:56px;height:56px;border-radius:15px;background:var(--pos-soft);color:var(--pos);display:grid;place-items:center;margin-bottom:18px">${svgIco('<path d="M9 12l2 2 4-4M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z"/>',30)}</div>
+    <h2>Guarda tu código de recuperación</h2>
+    <p class="lead">Si olvidas tu PIN, este código es la única forma de recuperar el acceso. Guárdalo en un lugar seguro.</p>
+    <div class="reccode">${esc(code)}</div>
+    <div class="gate-actions">
+      <button class="btn" onclick="copyText('${code}')">${svgIco('<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/>',16)}Copiar código</button>
+      <button class="btn" onclick="saveFile('mi-finanzas-codigo-recuperacion.txt','Código de recuperación de Mi Finanzas:\\n\\n${code}\\n\\nGuárdalo en un lugar seguro. Con él puedes restablecer tu PIN.','text/plain','Código de recuperación')">Descargar</button>
+    </div>
+    <div class="gate-card" style="margin-top:16px">
+      <label style="font-size:13px;font-weight:600;color:var(--text-dim)">Pregunta de seguridad (opcional)</label>
+      <div class="field"><select id="secQ">
+        <option value="">— Sin pregunta —</option>
+        <option>¿Nombre de tu primera mascota?</option>
+        <option>¿Ciudad donde naciste?</option>
+        <option>¿Nombre de tu mejor amigo de la infancia?</option>
+        <option>¿Modelo de tu primer carro o moto?</option>
+        <option>¿Apodo de un familiar cercano?</option>
+      </select></div>
+      <div class="field"><input id="secA" placeholder="Respuesta (opcional)"></div>
+    </div>
+    <div class="gate-actions"><button class="btn primary" onclick="finishRecoverySetup()">He guardado mi código, continuar</button></div>`);
+}
+async function finishRecoverySetup(){
+  const q=document.getElementById("secQ").value;const a=document.getElementById("secA").value;
+  if(q&&normAns(a)){const qSalt=randSalt();S.security.question=q;S.security.qSalt=qSalt;S.security.qHash=await sha(qSalt+normAns(a));save();}
+  if(_pinOpts.fromSettings){closePinSetup();toast("PIN activado");return;}
+  toast("PIN activado");afterUnlock();
+}
+function closePinSetup(){hideGate();ui.view="config";render();}
+
+/* ---------- Gestión del PIN desde Configuración ---------- */
+function cfgSetupPin(){setupPin({fromSettings:true});}
+function cfgChangePin(){ // pide el PIN actual primero reutilizando la pantalla de bloqueo con callback
+  _pinOpts={fromSettings:true};
+  // verificamos con la pantalla de bloqueo temporal
+  lockBuf="";
+  showGate(`${logoBig()}<h2>Confirma tu PIN actual</h2><p class="lead">Para cambiarlo, ingresa primero el PIN que usas ahora.</p>
+    <div class="pin-dots" id="pinDots">${[0,1,2,3,4,5].map(i=>`<i></i>`).join("")}</div>
+    <div class="gate-err" id="lockErr"></div>${keypad("onChangeKey")}
+    <div class="gate-actions"><button class="btn ghost" onclick="closePinSetup()">Cancelar</button></div>`);
+  renderPinDots("pinDots",0,S.security.pinLen||4);
+}
+async function onChangeKey(k){
+  const max=S.security.pinLen||6;document.getElementById("lockErr").textContent="";
+  if(k==="del")lockBuf=lockBuf.slice(0,-1);
+  else if(k==="ok"){}
+  else if(lockBuf.length<max)lockBuf+=k;
+  renderPinDots("pinDots",lockBuf.length,S.security.pinLen||4);
+  if(lockBuf.length>=(S.security.pinLen||4)){
+    const h=await sha((S.security.pinSalt||"")+lockBuf);
+    if(h===S.security.pinHash){setupPin({fromSettings:true,recovering:true});}
+    else{lockBuf="";const d=document.getElementById("pinDots");d.classList.add("err");setTimeout(()=>d.classList.remove("err"),320);renderPinDots("pinDots",0,S.security.pinLen||4);document.getElementById("lockErr").textContent="PIN incorrecto";}
+  }
+}
+function cfgRemovePin(){
+  askConfirm("¿Quitar el PIN?","La app dejará de pedir PIN al abrir. Podrás volver a activarlo cuando quieras.",()=>{
+    S.security=null;save();render();toast("PIN desactivado");});
+}
+
+/* ========================================================================
+   BIENVENIDA (onboarding) — crear la cuenta es el primer paso
+   ======================================================================== */
+let obStep=1;
+function showOnboarding(){obStep=1;renderOnboarding();}
+function renderOnboarding(){
+  if(obStep===1)return obWelcome();
+  if(obStep===2)return obAccount();
+  if(obStep===3)return obSecurity();
+}
+function steps(n){return `<div class="steps">${[1,2,3].map(i=>`<i class="${i<=n?'on':''}"></i>`).join("")}</div>`;}
+function obWelcome(){
+  showGate(`${logoBig()}
+    <h2>Bienvenido a Mi Finanzas</h2>
+    <p class="lead">Lleva tus finanzas personales y controla lo que te deben tus clientes, en colones y dólares. Empecemos registrando el dinero que ya tienes.</p>
+    <div class="gate-actions">
+      <button class="btn primary" onclick="obStep=2;renderOnboarding()">Empezar</button>
+      <button class="btn ghost" onclick="obLoadExamples()">Explorar con datos de ejemplo</button>
+    </div>`);
+}
+function obAccount(){
+  showGate(`${steps(1)}<h2>Crea tu primera cuenta</h2>
+    <p class="lead">Registra una cuenta y el saldo que tienes ahí en este momento. Podrás agregar más después.</p>
+    <form class="gate-card" onsubmit="return obSaveAccount(event)">
+      <div class="field"><label>Nombre de la cuenta *</label><input name="nombre" required placeholder="Ej. Cuenta BAC, Efectivo…" value="Cuenta principal"></div>
+      <div class="row2">
+        <div class="field"><label>Tipo</label><select name="tipo">${TIPOS_CUENTA.map(t=>`<option ${t==="Banco"?"selected":""}>${t}</option>`).join("")}</select></div>
+        <div class="field"><label>Moneda</label><select name="moneda">${MONEDAS.map(m=>`<option value="${m}">${m==="CRC"?"Colones ₡":"Dólares $"}</option>`).join("")}</select></div>
+      </div>
+      <div class="field"><label>¿Cuánto dinero tienes ahí ahora? *</label><input name="saldo" type="number" step="any" required placeholder="0" inputmode="decimal"></div>
+      <div class="gate-actions" style="max-width:none"><button type="submit" class="btn primary">Continuar</button></div>
+    </form>
+    <div class="gate-actions"><button class="btn ghost" onclick="obStep=1;renderOnboarding()">Atrás</button></div>`);
+  setTimeout(()=>{const n=gate().querySelector('input[name="nombre"]');if(n)n.focus();},60);
+}
+function obSaveAccount(e){e.preventDefault();const f=e.target;
+  if(!f.nombre.value.trim())return false;
+  S.accounts.push({id:uid(),nombre:f.nombre.value.trim(),tipo:f.tipo.value,moneda:f.moneda.value,saldoInicial:parseFloat(f.saldo.value)||0});
+  S.profile.displayCur=f.moneda.value;ui.cur=f.moneda.value;save();
+  obStep=3;renderOnboarding();return false;
+}
+function obSecurity(){
+  showGate(`${steps(2)}<h2>Protege tu información</h2>
+    <p class="lead">Agrega un PIN para que solo tú abras la app en este dispositivo. Es opcional, pero recomendado.</p>
+    <button class="ob-opt" onclick="setupPin({onboarding:true})">
+      <span class="ic">${svgIco('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',20)}</span>
+      <span><b>Configurar PIN de seguridad</b><small>Con código de recuperación si lo olvidas</small></span></button>
+    <button class="ob-opt" onclick="obSkipPin()">
+      <span class="ic" style="background:var(--surface-2);color:var(--text-dim)">${svgIco('<path d="M5 12h14M13 6l6 6-6 6"/>',20)}</span>
+      <span><b>Omitir por ahora</b><small>Podrás activarlo luego en Configuración</small></span></button>`);
+}
+function obSkipPin(){S.onboarded=true;save();hideGate();go("inicio");toast("¡Listo! Ya puedes usar Mi Finanzas");}
+function obLoadExamples(){seed(S);S.seeded=true;S.onboarded=true;save();hideGate();go("inicio");}
+
+/* ---------- utilidades compartidas ---------- */
+function copyText(t){if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).then(()=>toast("Copiado")).catch(()=>toast("No se pudo copiar"));else toast("Copia manual");}
+
+/* ========================================================================
+   RESPALDO EN GOOGLE DRIVE  (funciona en la versión publicada en la web)
+   ======================================================================== */
+const GDRIVE={token:null,client:null};
+function gdClientId(){return (S.profile.gdriveClientId||"").trim();}
+function loadGIS(){return new Promise(res=>{
+  if(window.google&&google.accounts&&google.accounts.oauth2)return res(true);
+  const s=document.createElement("script");s.src="https://accounts.google.com/gsi/client";s.async=true;s.defer=true;
+  s.onload=()=>res(!!(window.google&&google.accounts&&google.accounts.oauth2));
+  s.onerror=()=>res(false);
+  document.head.appendChild(s);
+  setTimeout(()=>res(!!(window.google&&google.accounts&&google.accounts.oauth2)),5000);
+});}
+async function gdConnect(){
+  const cid=gdClientId();
+  if(!cid){toast("Primero pega tu Client ID de Google (Configuración)");return false;}
+  const ok=await loadGIS();
+  if(!ok){toast("No se pudo cargar Google aquí. Usa la versión publicada en la web.");return false;}
+  return new Promise(resolve=>{
+    try{
+      GDRIVE.client=google.accounts.oauth2.initTokenClient({client_id:cid,scope:"https://www.googleapis.com/auth/drive.appdata",
+        callback:r=>{if(r&&r.access_token){GDRIVE.token=r.access_token;resolve(true);}else resolve(false);},
+        error_callback:()=>{toast("Conexión cancelada");resolve(false);}});
+      GDRIVE.client.requestAccessToken({prompt:GDRIVE.token?"":"consent"});
+    }catch(e){toast("No se pudo iniciar Google");resolve(false);}
+  });
+}
+async function gdFind(){
+  const q=encodeURIComponent("name='mi-finanzas-backup.json'");
+  const r=await fetch(`https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&fields=files(id,modifiedTime)&q=${q}`,{headers:{Authorization:"Bearer "+GDRIVE.token}});
+  if(!r.ok)throw new Error("list "+r.status);const d=await r.json();return (d.files&&d.files[0])||null;
+}
+async function gdBackup(){
+  if(!GDRIVE.token){if(!await gdConnect())return;}
+  try{
+    const existing=await gdFind();
+    const meta={name:"mi-finanzas-backup.json",mimeType:"application/json"};if(!existing)meta.parents=["appDataFolder"];
+    const b="mf"+uid();const content=JSON.stringify(S);
+    const body=`--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n--${b}\r\nContent-Type: application/json\r\n\r\n${content}\r\n--${b}--`;
+    const url=existing?`https://www.googleapis.com/upload/drive/v3/files/${existing.id}?uploadType=multipart`:"https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart";
+    const r=await fetch(url,{method:existing?"PATCH":"POST",headers:{Authorization:"Bearer "+GDRIVE.token,"Content-Type":"multipart/related; boundary="+b},body});
+    if(!r.ok)throw new Error("up "+r.status);
+    S.profile.gdriveLast=new Date().toISOString();save();toast("Respaldo guardado en tu Google Drive");if(ui.view==="config")render();
+  }catch(e){toast("No se pudo respaldar en Drive");}
+}
+async function gdRestore(){
+  if(!GDRIVE.token){if(!await gdConnect())return;}
+  try{
+    const f=await gdFind();if(!f){toast("No hay respaldo en tu Drive todavía");return;}
+    const r=await fetch(`https://www.googleapis.com/drive/v3/files/${f.id}?alt=media`,{headers:{Authorization:"Bearer "+GDRIVE.token}});
+    if(!r.ok)throw new Error("down "+r.status);const data=await r.json();
+    if(!data||!Array.isArray(data.clients)){toast("El respaldo en Drive no es válido");return;}
+    askConfirm("¿Restaurar desde Google Drive?","Se reemplazarán los datos de este dispositivo por el respaldo guardado en tu Drive.",()=>{
+      S=Object.assign(blank(),data);S.onboarded=true;save();applyTheme();go("inicio");toast("Datos restaurados desde Drive");},"Restaurar",false);
+  }catch(e){toast("No se pudo restaurar desde Drive");}
+}
+function saveGdClientId(v){S.profile.gdriveClientId=(v||"").trim();save();}
+</script>
+<script>
+/* ========================================================================
    TEMA + ARRANQUE
    ======================================================================== */
 function applyTheme(){
@@ -1140,7 +1536,7 @@ window.addEventListener("hashchange",()=>{const h=location.hash.slice(1);if(h&&T
   if(!S.profile.displayCur)S.profile.displayCur="CRC";
   ui.cur=S.profile.displayCur;
   const h=location.hash.slice(1);if(h&&TITLES[h])ui.view=h;
-  applyTheme();render();
+  applyTheme();boot();
 })();
 </script>
 </body>
