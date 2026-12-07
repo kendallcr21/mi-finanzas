@@ -336,6 +336,30 @@ const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;'
 const fmtCRC=new Intl.NumberFormat("es-CR",{style:"currency",currency:"CRC",maximumFractionDigits:0});
 const fmtUSD=new Intl.NumberFormat("es-CR",{style:"currency",currency:"USD",minimumFractionDigits:2,maximumFractionDigits:2});
 function money(n,cur){n=Number(n)||0;return cur==="USD"?fmtUSD.format(n):fmtCRC.format(n);}
+/* ---------- entrada de montos con separadores de miles en vivo ----------
+   Formatea mientras se escribe (1 000 000) sin depender del idioma del
+   teclado, y separa SIEMPRE con espacio los miles y con coma los decimales.
+   El usuario no escribe separadores de miles: la app los pone sola. */
+function formatAmountLive(raw){
+  let s=String(raw==null?"":raw).replace(/[^\d.,]/g,"").replace(/,/g,".");
+  const i=s.indexOf(".");                       // solo el primer separador es decimal
+  if(i!==-1)s=s.slice(0,i+1)+s.slice(i+1).replace(/\./g,"");
+  const hasDot=s.indexOf(".")!==-1;
+  let[ip,dp=""]=s.split(".");
+  ip=ip.replace(/^0+(?=\d)/,"");                 // sin ceros a la izquierda
+  dp=dp.slice(0,2);                             // máximo 2 decimales
+  const grouped=(ip||"0").replace(/\B(?=(\d{3})+(?!\d))/g," ");
+  return grouped+(hasDot?(","+dp):"");
+}
+function parseAmount(v){
+  let s=String(v==null?"":v).replace(/[^\d.,]/g,"").replace(/,/g,".");
+  const i=s.indexOf(".");
+  if(i!==-1)s=s.slice(0,i+1)+s.slice(i+1).replace(/\./g,"");
+  const n=parseFloat(s);return isNaN(n)?0:n;
+}
+function fmtAmt(el){el.value=formatAmountLive(el.value);}
+function fmtInit(n){return(n===""||n==null)?"":formatAmountLive(String(n));}
+function setAmt(id,n){const el=document.getElementById(id);if(el){el.value=formatAmountLive(String(n));el.focus();}}
 function fmtDate(iso){if(!iso)return "—";const[y,m,d]=iso.split("-");return `${d}/${m}/${y}`;}
 function daysUntil(iso){if(!iso)return null;const a=new Date(iso+"T00:00:00");const b=new Date(todayISO()+"T00:00:00");return Math.round((a-b)/86400000);}
 function monthKey(iso){return iso?iso.slice(0,7):"";}
@@ -932,7 +956,7 @@ function formDeuda(id,clienteId){
     <div class="field"><label>Descripción del trabajo / servicio</label><input name="descripcion" value="${esc(r?.descripcion||"")}" placeholder="Ej. Rótulo luminoso"></div>
     <div class="field"><label>Monto adeudado *</label><div class="amtwrap">
       <select name="moneda" ${r?'disabled':''}>${MONEDAS.map(m=>`<option value="${m}" ${(r?.moneda||ui.cur)===m?'selected':''}>${m}</option>`).join("")}</select>
-      <input name="montoOriginal" type="number" min="0" step="any" required value="${r?.montoOriginal||""}" placeholder="0"></div>
+      <input name="montoOriginal" type="text" inputmode="decimal" required oninput="fmtAmt(this)" value="${fmtInit(r?.montoOriginal)}" placeholder="0"></div>
       ${r?'<p class="hintext" style="font-size:12px;color:var(--text-faint);margin-top:4px">La moneda no se cambia después de crear la deuda.</p>':''}</div>
     <div class="row2">
       <div class="field"><label>Fecha de la deuda</label><input name="fechaCreacion" type="date" value="${r?.fechaCreacion||todayISO()}"></div>
@@ -942,7 +966,7 @@ function formDeuda(id,clienteId){
   </div>${foot(r?"Guardar":"Crear deuda")}</form>`);
 }
 function saveDeuda(e,id){e.preventDefault();const f=e.target;
-  const monto=parseFloat(f.montoOriginal.value);if(!(monto>=0))return false;
+  const monto=parseAmount(f.montoOriginal.value);if(!(monto>=0))return false;
   const data={clienteId:f.clienteId.value,descripcion:f.descripcion.value.trim(),montoOriginal:monto,
     fechaCreacion:f.fechaCreacion.value||todayISO(),fechaVencimiento:f.fechaVencimiento.value||"",tipoPago:f.tipoPago.value};
   if(id){const r=S.receivables.find(x=>x.id===id);Object.assign(r,data);}
@@ -967,8 +991,8 @@ function formAbono(recId){
     <div class="note" style="margin-bottom:6px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>
     <div>${esc((clientById(r.clienteId)||{}).nombre)} · pendiente <b class="num">${money(pend,r.moneda)}</b></div></div>
     <div class="field"><label>Monto del abono *</label><div class="amtwrap"><span class="btn" style="pointer-events:none">${r.moneda}</span>
-      <input name="monto" type="number" min="0" step="any" required placeholder="0" value="${pend||""}"></div>
-      <button type="button" class="btn sm ghost" style="margin-top:7px" onclick="this.previousElementSibling.querySelector('input').value='${pend}'">Pago total (${money(pend,r.moneda)})</button></div>
+      <input id="abonoMonto" name="monto" type="text" inputmode="decimal" required placeholder="0" oninput="fmtAmt(this)" value="${fmtInit(pend)}"></div>
+      <button type="button" class="btn sm ghost" style="margin-top:7px" onclick="setAmt('abonoMonto',${pend})">Pago total (${money(pend,r.moneda)})</button></div>
     <div class="row2">
       <div class="field"><label>Fecha</label><input name="fecha" type="date" value="${todayISO()}"></div>
       <div class="field"><label>Método</label><select name="metodo">${METODOS.map(m=>`<option ${m===r.tipoPago?'selected':''}>${m}</option>`).join("")}</select></div>
@@ -979,7 +1003,7 @@ function formAbono(recId){
   </div>${foot("Registrar abono")}</form>`);
 }
 function saveAbono(e,recId){e.preventDefault();const f=e.target;const r=S.receivables.find(x=>x.id===recId);
-  const monto=parseFloat(f.monto.value);if(!(monto>0))return false;
+  const monto=parseAmount(f.monto.value);if(!(monto>0))return false;
   const ab={id:uid(),monto,fecha:f.fecha.value||todayISO(),metodo:f.metodo.value,cuentaId:f.cuentaId.value,nota:f.nota.value.trim(),createdAt:todayISO()};
   r.abonos.push(ab);
   S.movements.push(abonoMov(r,ab));
@@ -1004,7 +1028,7 @@ function formMovimiento(id){
     </div>
     <div class="field"><label>Monto *</label><div class="amtwrap">
       <select name="moneda" onchange="movCuentaFilter(this.form)">${MONEDAS.map(c=>`<option value="${c}" ${(m?.moneda||ui.cur)===c?'selected':''}>${c}</option>`).join("")}</select>
-      <input name="monto" type="number" min="0" step="any" required value="${m?.monto||""}" placeholder="0"></div></div>
+      <input name="monto" type="text" inputmode="decimal" required oninput="fmtAmt(this)" value="${fmtInit(m?.monto)}" placeholder="0"></div></div>
     <div class="row2">
       <div class="field"><label>Fecha</label><input name="fecha" type="date" value="${m?.fecha||todayISO()}"></div>
       <div class="field"><label>Método</label><select name="metodo">${METODOS.map(x=>`<option ${m?.metodo===x?'selected':''}>${x}</option>`).join("")}</select></div>
@@ -1019,7 +1043,7 @@ function movTipoChange(form,sel){const tipo=form.tipo.value;const cats=tipo==="i
   $("#movCat").innerHTML=cats.map(c=>`<option ${c===sel?'selected':''}>${esc(c)}</option>`).join("");}
 function movCuentaFilter(form,sel){const cur=form.moneda.value;const cuentas=S.accounts.filter(a=>a.moneda===cur);
   $("#movCuenta").innerHTML=cuentas.length?cuentas.map(a=>`<option value="${a.id}" ${a.id===sel?'selected':''}>${esc(a.nombre)}</option>`).join(""):`<option value="">(sin cuenta en ${cur})</option>`;}
-function saveMov(e,id){e.preventDefault();const f=e.target;const monto=parseFloat(f.monto.value);if(!(monto>0))return false;
+function saveMov(e,id){e.preventDefault();const f=e.target;const monto=parseAmount(f.monto.value);if(!(monto>0))return false;
   const data={tipo:f.tipo.value,monto,moneda:f.moneda.value,categoria:f.categoria.value,fecha:f.fecha.value||todayISO(),
     cuentaId:f.cuentaId.value,metodo:f.metodo.value,descripcion:f.descripcion.value.trim(),origen:"manual"};
   if(id){Object.assign(S.movements.find(x=>x.id===id),data);}else{S.movements.push({id:uid(),...data,createdAt:todayISO()});}
@@ -1037,12 +1061,12 @@ function formCuenta(id){
       <div class="field"><label>Tipo</label><select name="tipo">${TIPOS_CUENTA.map(t=>`<option ${a?.tipo===t?'selected':''}>${t}</option>`).join("")}</select></div>
       <div class="field"><label>Moneda</label><select name="moneda" ${a?'disabled':''}>${MONEDAS.map(m=>`<option value="${m}" ${(a?.moneda||ui.cur)===m?'selected':''}>${m}</option>`).join("")}</select></div>
     </div>
-    <div class="field"><label>Saldo inicial</label><input name="saldoInicial" type="number" step="any" value="${a?a.saldoInicial:0}"></div>
+    <div class="field"><label>Saldo inicial</label><input name="saldoInicial" type="text" inputmode="decimal" oninput="fmtAmt(this)" value="${a?fmtInit(a.saldoInicial):''}" placeholder="0"></div>
     <p class="hinttext">El saldo actual se calcula sumando los ingresos y restando los gastos de esta cuenta.</p>
   </div>${foot()}</form>`);
 }
 function saveCuenta(e,id){e.preventDefault();const f=e.target;if(!f.nombre.value.trim())return false;
-  const data={nombre:f.nombre.value.trim(),tipo:f.tipo.value,saldoInicial:parseFloat(f.saldoInicial.value)||0};
+  const data={nombre:f.nombre.value.trim(),tipo:f.tipo.value,saldoInicial:parseAmount(f.saldoInicial.value)};
   if(id){Object.assign(accById(id),data);}else{S.accounts.push({id:uid(),...data,moneda:f.moneda.value});}
   save();closeModal();render();toast(id?"Cuenta actualizada":"Cuenta creada");return false;
 }
@@ -1427,7 +1451,7 @@ function obAccount(){
         <div class="field"><label>Tipo</label><select name="tipo">${TIPOS_CUENTA.map(t=>`<option ${t==="Banco"?"selected":""}>${t}</option>`).join("")}</select></div>
         <div class="field"><label>Moneda</label><select name="moneda">${MONEDAS.map(m=>`<option value="${m}">${m==="CRC"?"Colones ₡":"Dólares $"}</option>`).join("")}</select></div>
       </div>
-      <div class="field"><label>¿Cuánto dinero tienes ahí ahora? *</label><input name="saldo" type="number" step="any" required placeholder="0" inputmode="decimal"></div>
+      <div class="field"><label>¿Cuánto dinero tienes ahí ahora? *</label><input name="saldo" type="text" inputmode="decimal" required placeholder="0" oninput="fmtAmt(this)"></div>
       <div class="gate-actions" style="max-width:none"><button type="submit" class="btn primary">Continuar</button></div>
     </form>
     <div class="gate-actions"><button class="btn ghost" onclick="obStep=1;renderOnboarding()">Atrás</button></div>`);
@@ -1435,7 +1459,7 @@ function obAccount(){
 }
 function obSaveAccount(e){e.preventDefault();const f=e.target;
   if(!f.nombre.value.trim())return false;
-  S.accounts.push({id:uid(),nombre:f.nombre.value.trim(),tipo:f.tipo.value,moneda:f.moneda.value,saldoInicial:parseFloat(f.saldo.value)||0});
+  S.accounts.push({id:uid(),nombre:f.nombre.value.trim(),tipo:f.tipo.value,moneda:f.moneda.value,saldoInicial:parseAmount(f.saldo.value)});
   S.profile.displayCur=f.moneda.value;ui.cur=f.moneda.value;save();
   obStep=3;renderOnboarding();return false;
 }
