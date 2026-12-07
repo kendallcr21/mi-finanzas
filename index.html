@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Mi Finanzas</title>
-<meta name="claude:search" content="Mi Finanzas es una aplicación de finanzas personales y control de cuentas por cobrar para Costa Rica. Registra clientes que te deben dinero, abonos parciales con historial, fechas de vencimiento, ingresos, gastos y cuentas en colones y dólares. Tiene panel con balances, calendario de cobros, reportes y respaldo en JSON/CSV. Funciona sin conexión e instalable en Android y Windows, con tema claro y oscuro.">
+<meta name="claude:search" content="Mi Finanzas es una aplicación de finanzas personales y control de cuentas por cobrar para Costa Rica. Registra clientes que te deben dinero, abonos parciales con historial, vencimientos, ingresos, gastos y cuentas en colones y dólares. Incluye recordatorios de cobro por WhatsApp, PIN de inicio con recuperación, respaldo en Google Drive y JSON/CSV, panel con balances, calendario y reportes. Los montos se formatean con separadores de miles al escribir. Funciona sin conexión, instalable en Android y Windows, con tema claro y oscuro.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700&family=Public+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">
@@ -121,7 +121,7 @@ a{color:var(--accent)}
 
 /* ---------- Cards / tiles ---------- */
 .grid{display:grid;gap:14px}
-.tiles{grid-template-columns:repeat(auto-fit,minmax(210px,1fr))}
+.tiles{grid-template-columns:repeat(auto-fit,minmax(158px,1fr))}
 .card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow)}
 .card.pad{padding:18px}
 .tile{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:16px 17px;box-shadow:var(--shadow);position:relative;overflow:hidden}
@@ -279,6 +279,46 @@ td.r,th.r{text-align:right}
 .ob-opt:hover{border-color:var(--accent);background:var(--accent-soft)}
 .ob-opt .ic{width:38px;height:38px;border-radius:10px;background:var(--accent-soft);color:var(--accent-strong);display:grid;place-items:center;flex:none}
 .ob-opt b{display:block;font-size:15px}.ob-opt small{color:var(--text-dim);font-size:12.5px}
+
+/* ---------- WhatsApp + recordatorios ---------- */
+:root{--wa:#1ebe5d;--wa-ink:#0b3d22;--wa-soft:#dcf5e6}
+.btn.wa{background:var(--wa);border-color:var(--wa);color:#fff}
+.btn.wa:hover{background:#17a94f;border-color:#17a94f}
+.btn.wa.soft{background:var(--wa-soft);border-color:transparent;color:var(--wa-ink)}
+:root[data-theme="dark"] .btn.wa.soft,:root:not([data-theme="light"]) .btn.wa.soft{background:#123120;color:#6fe39b}
+.rem-list{display:flex;flex-direction:column;gap:0}
+.rem-item{display:flex;align-items:center;gap:12px;padding:12px 14px;border-bottom:1px solid var(--border)}
+.rem-item:last-child{border-bottom:0}
+.rem-item .who{flex:1;min-width:0}
+.rem-item .who b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rem-item .who small{color:var(--text-faint);font-size:12.5px}
+.msg-preview{white-space:pre-wrap;background:var(--surface-2);border:1px solid var(--border);border-radius:12px;padding:13px 15px;font-size:13.5px;line-height:1.55;color:var(--text)}
+.msg-bubble{position:relative;background:var(--wa-soft);border-radius:12px;padding:12px 14px;font-size:13.5px;line-height:1.55;white-space:pre-wrap;color:#0b3d22;box-shadow:var(--shadow)}
+:root[data-theme="dark"] .msg-bubble,:root:not([data-theme="light"]) .msg-bubble{background:#0f2d1d;color:#d9f5e3}
+.vartag{display:inline-block;font-family:ui-monospace,monospace;font-size:11.5px;background:var(--surface-3);border:1px solid var(--border);border-radius:6px;padding:1px 6px;margin:2px 3px 0 0;cursor:pointer}
+.vartag:hover{border-color:var(--accent);color:var(--accent-strong)}
+.switch{position:relative;display:inline-block;width:46px;height:27px;flex:none}
+.switch input{opacity:0;width:0;height:0}
+.switch i{position:absolute;inset:0;background:var(--border-strong);border-radius:20px;transition:.18s}
+.switch i::before{content:"";position:absolute;width:21px;height:21px;left:3px;top:3px;background:#fff;border-radius:50%;transition:.18s;box-shadow:0 1px 3px rgba(0,0,0,.3)}
+.switch input:checked + i{background:var(--accent)}
+.switch input:checked + i::before{transform:translateX(19px)}
+.rowflex{display:flex;align-items:center;gap:12px}
+.rowflex .grow{flex:1;min-width:0}
+
+.acts{display:flex;gap:6px;justify-content:flex-end;align-items:center}
+.hide-sm{display:inline}
+/* ---------- Mobile-first ---------- */
+@media(max-width:560px){
+  .col-opt{display:none}
+  .hide-sm{display:none}
+  .acts{flex-direction:column;align-items:flex-end;gap:5px}
+  td,th{padding:10px 9px}
+  .tile .val{font-size:22px}
+  .topbar h1{font-size:19px}
+  #addBtnLbl{display:none}
+  #addBtn{padding:9px 11px}
+}
 </style>
 </head>
 <body>
@@ -372,6 +412,8 @@ let ui={view:"inicio", cur:"CRC", clienteSel:null};
 function blank(){
   return {version:1, seeded:false, noteDismissed:false, onboarded:false, security:null,
     profile:{nombre:"", theme:"auto", displayCur:"CRC", gdriveClientId:"", gdriveLast:""},
+    reminders:{enabled:false, anticipDays:3, repeatEvery:7, tone:"amable", template:"", sinpe:""},
+    reminderLog:{},
     accounts:[], clients:[], receivables:[], movements:[],
     catIng:[...CAT_ING], catGas:[...CAT_GAS]};
 }
@@ -437,6 +479,41 @@ function accBalance(a){
 function disponiblePorMoneda(cur){return S.accounts.filter(a=>a.moneda===cur).reduce((s,a)=>s+accBalance(a),0);}
 function porCobrarPorMoneda(cur){return S.receivables.filter(r=>r.moneda===cur).reduce((s,r)=>s+recPendiente(r),0);}
 function movsMes(cur,tipo,mk){return S.movements.filter(m=>m.moneda===cur&&m.tipo===tipo&&monthKey(m.fecha)===mk).reduce((s,m)=>s+(+m.monto||0),0);}
+
+/* ---------- Recordatorios por WhatsApp ---------- */
+function remCfg(){if(!S.reminders)S.reminders={enabled:false,anticipDays:3,repeatEvery:7,tone:"amable",template:"",sinpe:""};return S.reminders;}
+function daysBetween(a,b){return Math.round((new Date(b+"T00:00:00")-new Date(a+"T00:00:00"))/86400000);}
+function curSym(cur){return cur==="USD"?"$":"₡";}
+function normPhone(ph){let d=String(ph||"").replace(/\D/g,"");if(!d)return"";if(d.length===8)return"506"+d;if(d.startsWith("506"))return d;if(d.length>8)return d;return"506"+d;}
+function tplDefault(tone){
+  if(tone==="formal")return "Estimado(a) {cliente}, le recordamos el saldo pendiente de {detalle} por {pendiente}, con vencimiento {vencimiento} {dias}. Agradecemos realizar el pago por {metodo}{sinpe}.\nSaludos cordiales,\n{miNombre}";
+  if(tone==="directo")return "Hola {cliente}. Recordatorio de pago: {detalle} — pendiente {pendiente}, vence {vencimiento} {dias}. Pago por {metodo}{sinpe}. Gracias.";
+  return "¡Hola {cliente}! 😊 Le recuerdo con cariño el saldo pendiente de *{detalle}*: *{pendiente}*, con fecha de pago {vencimiento} {dias}. Puede abonar por {metodo}{sinpe}. ¡Muchas gracias! 🙏\n— {miNombre}";
+}
+function remTemplate(){const c=remCfg();return (c.template&&c.template.trim())?c.template:tplDefault(c.tone||"amable");}
+function buildReminderMsg(r){
+  const c=clientById(r.clienteId)||r._cliente||{};const cfg=remCfg();
+  const d=daysUntil(r.fechaVencimiento);
+  const dias=d==null?"":d<0?`(vencido hace ${-d} día${-d>1?"s":""})`:d===0?"(vence hoy)":`(faltan ${d} día${d>1?"s":""})`;
+  const sinpe=cfg.sinpe?` (SINPE Móvil ${cfg.sinpe})`:"";
+  const map={"{cliente}":c.nombre||"","{detalle}":r.descripcion||"su cuenta","{pendiente}":money(recPendiente(r),r.moneda),
+    "{vencimiento}":fmtDate(r.fechaVencimiento),"{dias}":dias,"{metodo}":r.tipoPago||"el medio acordado","{sinpe}":sinpe,"{miNombre}":S.profile.nombre||""};
+  return remTemplate().replace(/\{cliente\}|\{detalle\}|\{pendiente\}|\{vencimiento\}|\{dias\}|\{metodo\}|\{sinpe\}|\{miNombre\}/g,k=>map[k]).replace(/ +\n/g,"\n").replace(/  +/g," ").replace(/\s*[—-]\s*$/,"").trim();
+}
+function waLink(r){const c=clientById(r.clienteId)||{};const ph=normPhone(c.telefono);const t=encodeURIComponent(buildReminderMsg(r));return (ph?`https://wa.me/${ph}`:"https://wa.me/")+`?text=${t}`;}
+function dueForReminder(r){
+  const cfg=remCfg();if(!cfg.enabled)return false;
+  if(recPendiente(r)<=0||!r.fechaVencimiento)return false;
+  const d=daysUntil(r.fechaVencimiento);if(d>(cfg.anticipDays||0))return false;
+  const last=(S.reminderLog||{})[r.id];
+  if(last){if((cfg.repeatEvery||0)<=0)return false;if(daysBetween(last,todayISO())<cfg.repeatEvery)return false;}
+  return true;
+}
+function remindersDue(){return S.receivables.filter(dueForReminder).sort((a,b)=>(a.fechaVencimiento||"").localeCompare(b.fechaVencimiento||""));}
+function markReminded(id){(S.reminderLog=S.reminderLog||{})[id]=todayISO();save();if(ui.view==="inicio"||ui.view==="cobrar")setTimeout(render,50);}
+function waBtn(r,label){const c=clientById(r.clienteId)||{};const noPhone=!normPhone(c.telefono);
+  return `<a class="btn wa sm" href="${waLink(r)}" target="_blank" rel="noopener" onclick="markReminded('${r.id}')" ${noPhone?'title="Este cliente no tiene teléfono; se abrirá WhatsApp para elegir contacto"':''}>${icoWA()}${label||"Recordar"}</a>`;}
+function icoWA(){return `<svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><path d="M.5 23.5l1.6-5.9a11.4 11.4 0 1 1 4.3 4.2L.5 23.5zM6.6 20l.4.2a9.5 9.5 0 1 0-3.2-3.1l.2.4-1 3.5 3.6-1zm11.3-5.3c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1-.2.2-.6.8-.8 1-.1.2-.3.2-.5.1-.7-.3-1.5-.7-2.1-1.3-.5-.5-.9-1-1.2-1.6-.1-.2 0-.4.1-.5l.4-.4c.1-.1.2-.3.2-.4.1-.1 0-.3 0-.4l-.8-1.9c-.2-.5-.4-.4-.5-.4h-.5c-.2 0-.4.1-.6.3-.7.7-.9 1.6-.6 2.6.3 1 1 1.9 1.2 2.2.1.2 2 3.1 4.9 4.3.7.3 1.2.5 1.6.6.7.2 1.3.2 1.8.1.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.1-1.2 0-.1-.2-.2-.4-.3z"/></svg>`;}
 
 /* ========================================================================
    NAVEGACIÓN
@@ -552,6 +629,7 @@ function viewInicio(){
     <span class="hint" style="color:var(--text-faint);font-size:13px">Las monedas se muestran por separado, sin convertir.</span>
   </div>
   ${tiles}
+  ${remindersSection()}
   <div class="section-head"><h2>Ingresos vs. gastos</h2><span class="hint">Últimos 6 meses · ${cur}</span></div>
   <div class="card pad chart">${barChart(cur)}</div>
   <div class="section-head"><h2>Próximos cobros</h2><button class="btn sm ghost" onclick="go('cobrar')">Ver todos</button></div>
@@ -559,19 +637,33 @@ function viewInicio(){
 }
 function dismissNote(){S.noteDismissed=true;save();render();}
 
+function remindersSection(){
+  const cfg=remCfg();if(!cfg.enabled)return "";
+  const due=remindersDue();if(!due.length)return "";
+  return `<div class="section-head"><h2>Recordatorios de cobro</h2><span class="hint" style="color:var(--wa)">${due.length} por enviar</span></div>
+  <div class="card"><div class="rem-list">
+    ${due.slice(0,8).map(r=>{const c=clientById(r.clienteId)||{};const d=daysUntil(r.fechaVencimiento);
+      const venceTxt=d<0?`vencido hace ${-d}d`:d===0?"vence hoy":`vence en ${d}d`;
+      return `<div class="rem-item"><div class="who" onclick="verCliente('${r.clienteId}')" style="cursor:pointer"><b>${esc(c.nombre||"—")}</b><small>${money(recPendiente(r),r.moneda)} · ${venceTxt}${normPhone(c.telefono)?"":" · sin teléfono"}</small></div>${waBtn(r,"WhatsApp")}</div>`;}).join("")}
+  </div></div>`;
+}
+
+function kfmt(v){v=Math.round(v);if(v>=1e6)return (v/1e6).toFixed(v%1e6?1:0).replace(/\.0$/,"")+"M";if(v>=1000)return Math.round(v/1000)+"k";return String(v);}
 function barChart(cur){
   const now=new Date(); const months=[];
   for(let i=5;i>=0;i--){const d=new Date(now.getFullYear(),now.getMonth()-i,1);months.push(d.toISOString().slice(0,7));}
   const data=months.map(mk=>({mk,ing:movsMes(cur,"ingreso",mk),gas:movsMes(cur,"gasto",mk)}));
-  const max=Math.max(1,...data.map(d=>Math.max(d.ing,d.gas)));
-  const W=680,H=220,pad=34,bw=(W-pad*2)/6, gap=7, bar=(bw-gap*3)/2;
+  const rawMax=Math.max(...data.map(d=>Math.max(d.ing,d.gas)));
+  if(rawMax<=0)return `<div class="empty" style="padding:30px 10px"><p style="margin:0">Aún no hay ingresos ni gastos registrados en ${cur}. Cuando agregues movimientos verás aquí su evolución mes a mes.</p></div>`;
+  const max=rawMax;
+  const W=680,H=220,pad=38,bw=(W-pad*2)/6, gap=7, bar=(bw-gap*3)/2;
   const y=v=>H-pad-(v/max)*(H-pad-18);
   let bars="",labels="";
-  const grid=[0,.5,1].map(f=>{const gy=H-pad-f*(H-pad-18);return `<line x1="${pad}" y1="${gy}" x2="${W-pad}" y2="${gy}" stroke="var(--border)" stroke-dasharray="3 4"/><text x="${pad-6}" y="${gy+4}" text-anchor="end" font-size="10" fill="var(--text-faint)">${Math.round(max*f/1000)}k</text>`;}).join("");
+  const grid=[0,.5,1].map(f=>{const gy=H-pad-f*(H-pad-18);return `<line x1="${pad}" y1="${gy}" x2="${W-pad}" y2="${gy}" stroke="var(--border)" stroke-dasharray="3 4"/><text x="${pad-8}" y="${gy+4}" text-anchor="end" font-size="10.5" fill="var(--text-faint)">${f===0?"0":kfmt(max*f)}</text>`;}).join("");
   data.forEach((d,i)=>{
-    const x=pad+i*bw+gap;
-    bars+=`<rect x="${x}" y="${y(d.ing)}" width="${bar}" height="${H-pad-y(d.ing)}" rx="3" fill="var(--pos)"></rect>`;
-    bars+=`<rect x="${x+bar+gap}" y="${y(d.gas)}" width="${bar}" height="${H-pad-y(d.gas)}" rx="3" fill="var(--neg)"></rect>`;
+    const x=pad+i*bw+gap;const hi=H-pad-y(d.ing),hg=H-pad-y(d.gas);
+    bars+=`<rect x="${x}" y="${y(d.ing)}" width="${bar}" height="${Math.max(0,hi)}" rx="3" fill="var(--pos)"></rect>`;
+    bars+=`<rect x="${x+bar+gap}" y="${y(d.gas)}" width="${bar}" height="${Math.max(0,hg)}" rx="3" fill="var(--neg)"></rect>`;
     labels+=`<text x="${x+bar+gap/2}" y="${H-pad+16}" text-anchor="middle" font-size="11" fill="var(--text-dim)">${monthLabel(d.mk)}</text>`;
   });
   return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Ingresos y gastos por mes">${grid}${bars}${labels}</svg>
@@ -631,6 +723,7 @@ function viewClienteDetalle(){
       <div class="prog"><i style="width:${pct}%"></i></div>
       <div style="display:flex;gap:8px;margin-top:13px;flex-wrap:wrap">
         ${pend>0?`<button class="btn primary sm" onclick="formAbono('${r.id}')">${svgIco('<path d="M12 5v14M5 12l7 7 7-7"/>',15)}Registrar abono</button>`:`<span class="pill pagado" style="padding:6px 11px">Deuda saldada</span>`}
+        ${pend>0?waBtn(r,"Recordar por WhatsApp"):""}
         <button class="btn sm ghost" onclick="formDeuda('${r.id}')">Editar</button>
         <button class="btn sm ghost danger" onclick="delDeuda('${r.id}')">Eliminar</button>
       </div>
@@ -686,12 +779,15 @@ function viewCobrar(){
     const venceTxt=r.fechaVencimiento?(d<0?`<span style="color:var(--neg)">hace ${-d}d</span>`:d===0?'<span style="color:var(--warn)">hoy</span>':`en ${d}d`):"—";
     return `<tr class="rowclick" onclick="verCliente('${r.clienteId}')">
       <td><b>${esc((clientById(r.clienteId)||{}).nombre||"—")}</b><br><span class="hint" style="font-size:12.5px;color:var(--text-faint)">${esc(r.descripcion||"")}</span></td>
-      <td class="r num">${money(r.montoOriginal,r.moneda)}</td>
-      <td class="r num" style="color:var(--pos)">${money(recAbonado(r),r.moneda)}</td>
+      <td class="r num col-opt">${money(r.montoOriginal,r.moneda)}</td>
+      <td class="r num col-opt" style="color:var(--pos)">${money(recAbonado(r),r.moneda)}</td>
       <td class="r num"><b>${money(recPendiente(r),r.moneda)}</b></td>
-      <td>${fmtDate(r.fechaVencimiento)}<br><span class="hint" style="font-size:12px">${venceTxt}</span></td>
+      <td class="col-opt">${fmtDate(r.fechaVencimiento)}<br><span class="hint" style="font-size:12px">${venceTxt}</span></td>
       <td><span class="pill ${e}">${ESTADO_LBL[e]}</span></td>
-      <td class="r">${recPendiente(r)>0?`<button class="btn sm primary" onclick="event.stopPropagation();formAbono('${r.id}')">Abonar</button>`:`<span class="chip">✓</span>`}</td>
+      <td class="r"><div class="acts">
+        ${recPendiente(r)>0?`<button class="btn sm primary" title="Registrar abono" onclick="event.stopPropagation();formAbono('${r.id}')">${svgIco('<path d="M12 5v14M5 12l7 7 7-7"/>',15)}<span class="hide-sm">Abonar</span></button>`:`<span class="chip">✓</span>`}
+        ${(remCfg().enabled&&recPendiente(r)>0)?`<a class="btn wa sm icon" href="${waLink(r)}" target="_blank" rel="noopener" title="Recordar por WhatsApp" onclick="event.stopPropagation();markReminded('${r.id}')">${icoWA()}</a>`:""}
+      </div></td>
     </tr>`;
   }).join(""):`<tr><td colspan="7" class="empty" style="padding:30px">No hay deudas en este filtro.</td></tr>`;
 
@@ -700,7 +796,7 @@ function viewCobrar(){
     <div class="tile"><div class="lbl"><span class="dot" style="background:var(--warn)"></span>Pendiente total · Dólares</div><div class="val num">${money(totUSD,"USD")}</div></div>
   </div>
   <div class="seg" style="margin-bottom:14px">${Object.entries(filtros).map(([k,v])=>`<button class="${cobrarFiltro===k?'active':''}" onclick="setCobrarFiltro('${k}')">${v}</button>`).join("")}</div>
-  <div class="tablewrap"><table><thead><tr><th>Cliente / detalle</th><th class="r">Monto</th><th class="r">Abonado</th><th class="r">Pendiente</th><th>Vence</th><th>Estado</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  <div class="tablewrap"><table><thead><tr><th>Cliente / detalle</th><th class="r col-opt">Monto</th><th class="r col-opt">Abonado</th><th class="r">Pendiente</th><th class="col-opt">Vence</th><th>Estado</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 function setCobrarFiltro(k){cobrarFiltro=k;render();}
 
@@ -718,8 +814,8 @@ function viewMovimientos(){
     return `<tr>
       <td>${fmtDate(m.fecha)}</td>
       <td><b>${esc(m.descripcion||m.categoria)}</b><br><span class="hint" style="font-size:12.5px;color:var(--text-faint)">${esc(m.categoria)}${m.origen==='abono'?' · <span style="color:var(--accent)">abono</span>':''}</span></td>
-      <td><span class="chip">${esc((accById(m.cuentaId)||{}).nombre||"—")}</span></td>
-      <td>${esc(m.metodo||"—")}</td>
+      <td class="col-opt"><span class="chip">${esc((accById(m.cuentaId)||{}).nombre||"—")}</span></td>
+      <td class="col-opt">${esc(m.metodo||"—")}</td>
       <td class="r num money ${ing?'pos':'neg'}"><b>${ing?'+':'−'}${money(m.monto,m.moneda)}</b></td>
       <td class="r">${m.origen==='abono'?'<span class="chip" title="Generado por un abono">auto</span>':`<button class="btn icon ghost sm danger" onclick="delMov('${m.id}')" title="Eliminar">${svgIco('<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/>',15)}</button>`}</td>
     </tr>`;
@@ -728,7 +824,7 @@ function viewMovimientos(){
     <button class="${movFiltro==='todos'?'active':''}" onclick="setMovFiltro('todos')">Todos</button>
     <button class="${movFiltro==='ingreso'?'active':''}" onclick="setMovFiltro('ingreso')">Ingresos</button>
     <button class="${movFiltro==='gasto'?'active':''}" onclick="setMovFiltro('gasto')">Gastos</button></div>
-  <div class="tablewrap"><table><thead><tr><th>Fecha</th><th>Detalle</th><th>Cuenta</th><th>Método</th><th class="r">Monto</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  <div class="tablewrap"><table><thead><tr><th>Fecha</th><th>Detalle</th><th class="col-opt">Cuenta</th><th class="col-opt">Método</th><th class="r">Monto</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 function setMovFiltro(k){movFiltro=k;render();}
 
@@ -855,6 +951,33 @@ function viewConfig(){
   </div>
 
   <div class="card pad" style="margin-bottom:16px">
+    <div class="rowflex" style="margin-bottom:6px">
+      <div class="grow"><h2 style="font-size:16px">Recordatorios por WhatsApp</h2>
+        <p class="hint" style="color:var(--text-dim);font-size:13px;margin-top:2px">Envía recordatorios de cobro a tus clientes con un toque.</p></div>
+      <label class="switch"><input type="checkbox" ${remCfg().enabled?"checked":""} onchange="remToggle(this.checked)"><i></i></label>
+    </div>
+    ${remCfg().enabled?`
+      <div class="row2" style="margin-top:6px">
+        <div class="field"><label>Empezar a avisar</label><select onchange="remSet('anticipDays',+this.value)">
+          ${[[0,"El día del vencimiento"],[1,"1 día antes"],[2,"2 días antes"],[3,"3 días antes"],[5,"5 días antes"],[7,"1 semana antes"]].map(([v,l])=>`<option value="${v}" ${remCfg().anticipDays==v?"selected":""}>${l}</option>`).join("")}</select></div>
+        <div class="field"><label>Repetir si sigue sin pagar</label><select onchange="remSet('repeatEvery',+this.value)">
+          ${[[0,"Solo una vez"],[1,"Cada día"],[3,"Cada 3 días"],[7,"Cada semana"]].map(([v,l])=>`<option value="${v}" ${remCfg().repeatEvery==v?"selected":""}>${l}</option>`).join("")}</select></div>
+      </div>
+      <div class="field"><label>Tono del mensaje</label>
+        <div class="seg" style="width:100%">${[["amable","Amable"],["formal","Formal"],["directo","Directo"]].map(([v,l])=>`<button style="flex:1" class="${remCfg().tone===v?"active":""}" onclick="remTone('${v}')">${l}</button>`).join("")}</div></div>
+      <div class="field"><label>Tu número SINPE Móvil <span style="color:var(--text-faint);font-weight:400">(opcional, aparece en el mensaje)</span></label><input value="${esc(remCfg().sinpe||"")}" placeholder="8888-0000" onchange="remSet('sinpe',this.value)"></div>
+      <div class="field"><label>Mensaje</label>
+        <textarea id="remTpl" rows="6" oninput="remTplInput(this.value)">${esc(remTemplate())}</textarea>
+        <div style="margin-top:7px;line-height:2">${["{cliente}","{detalle}","{pendiente}","{vencimiento}","{dias}","{metodo}","{sinpe}","{miNombre}"].map(v=>`<span class="vartag" onclick="remInsertVar('${v}')">${v}</span>`).join("")}</div>
+        <button class="btn sm ghost" style="margin-top:8px" onclick="remResetTpl()">Restaurar predeterminado</button>
+      </div>
+      <label style="font-size:13px;font-weight:600;color:var(--text-dim)">Vista previa del mensaje</label>
+      <div class="msg-bubble" id="remPreview" style="margin-top:6px">${esc(remPreviewText())}</div>
+      <p class="hint" style="color:var(--text-faint);font-size:12.5px;margin-top:10px">Al tocar «Recordar», se abre WhatsApp con el mensaje ya escrito para ese cliente; tú solo confirmas el envío. El envío 100% automático en segundo plano requiere la API de WhatsApp Business (un servicio aparte de pago).</p>
+    `:`<p class="hint" style="color:var(--text-faint);font-size:12.5px;margin-top:4px">Actívalo para ver botones de WhatsApp en «Por cobrar» y en el Inicio, con el mensaje listo para cada cliente.</p>`}
+  </div>
+
+  <div class="card pad" style="margin-bottom:16px">
     <h2 style="font-size:16px;margin-bottom:4px">Seguridad · PIN de inicio</h2>
     ${S.security&&S.security.pinHash?`
       <p class="hint" style="color:var(--text-dim);margin-bottom:12px">La app pide un PIN de ${S.security.pinLen||4} dígitos al abrirse. Recuperación por código${S.security.qHash?" y pregunta de seguridad":""} activada.</p>
@@ -906,6 +1029,18 @@ function viewConfig(){
   </div>`;
 }
 function setTheme(t){S.profile.theme=t;save();applyTheme();render();}
+/* --- ajustes de recordatorios --- */
+function remToggle(v){remCfg().enabled=v;save();render();}
+function remSet(k,v){remCfg()[k]=v;save();if(k==="sinpe")updateRemPreview();else render();}
+function remTone(t){remCfg().tone=t;save();render();}
+function remTplInput(v){remCfg().template=v;save();updateRemPreview();}
+function remResetTpl(){remCfg().template="";save();render();}
+function remInsertVar(v){const t=document.getElementById("remTpl");if(!t)return;const s=t.selectionStart??t.value.length,e=t.selectionEnd??s;
+  t.value=t.value.slice(0,s)+v+t.value.slice(e);remCfg().template=t.value;save();t.focus();t.selectionStart=t.selectionEnd=s+v.length;updateRemPreview();}
+function updateRemPreview(){const el=document.getElementById("remPreview");if(el)el.textContent=remPreviewText();}
+function exampleRec(){const d=new Date();d.setDate(d.getDate()+3);
+  return {clienteId:"__ex",_cliente:{nombre:"María Rojas",telefono:"8888-8888"},descripcion:"diseño de logo",montoOriginal:150000,moneda:"CRC",fechaVencimiento:d.toISOString().slice(0,10),tipoPago:"SINPE Móvil",abonos:[{monto:50000}]};}
+function remPreviewText(){const r=S.receivables.find(x=>recPendiente(x)>0&&(clientById(x.clienteId)||{}).nombre)||exampleRec();return buildReminderMsg(r);}
 function borrarEjemplos(){if(!confirmBox("¿Borrar los datos de ejemplo?","Se eliminarán clientes, deudas y movimientos de muestra para que empieces con tus datos reales."))return;const p=S.profile;S=blank();S.profile=p;S.seeded=false;save();toast("Listo. Empieza agregando tus datos.");go("inicio");}
 function borrarTodo(){if(!confirmBox("¿Borrar TODOS tus datos?","Se eliminará toda la información de forma permanente en este dispositivo."))return;const p=S.profile;S=blank();S.profile=p;S.seeded=false;save();toast("Todos los datos fueron borrados.");go("inicio");}
 
