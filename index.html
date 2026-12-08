@@ -5,7 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Mi Finanzas</title>
 <meta name="claude:search" content="Mi Finanzas es una aplicación de finanzas personales y control de cuentas por cobrar para Costa Rica. Registra clientes que te deben dinero, abonos parciales con historial (editables y con foto de comprobante), vencimientos, ingresos, gastos y cuentas en colones y dólares. Modela cuentas bancarias con tarjeta de débito, tarjeta virtual y tarjeta de crédito, y permite transferir dinero entre cuentas sin contarlo como ingreso ni gasto. Incluye recordatorios de cobro por WhatsApp, notificación local en el dispositivo, PIN de inicio con recuperación, respaldo manual y automático en Google Drive y JSON/CSV, búsqueda y filtros de movimientos y clientes, tipo de cambio opcional para un total consolidado, panel con balances, calendario y reportes. Los montos se formatean con separadores de miles al escribir y muestran el símbolo de la moneda. Funciona sin conexión, instalable en Android y Windows, con tema claro y oscuro.">
-<meta name="theme-color" content="#0e7c66">
+<meta name="theme-color" id="themeColorMeta" content="#f4f6f3">
+<meta name="theme-color" content="#f4f6f3" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0a0f0d" media="(prefers-color-scheme: dark)">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -696,6 +698,15 @@ const TITLES={inicio:"Inicio",clientes:"Clientes",cobrar:"Cuentas por cobrar",mo
 const ADDBTN={inicio:null,clientes:"Nuevo cliente",cobrar:"Nueva deuda",movimientos:"Nuevo movimiento",cuentas:"Nueva cuenta",calendario:"Nueva deuda",reportes:null,config:null};
 
 function svgIco(p,w=18){return `<svg viewBox="0 0 24 24" width="${w}" height="${w}" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;}
+function emptyState(view,title,desc,btn,onclick){
+  const n=NAV.find(x=>x.id===view);
+  return `<div class="card pad" style="text-align:center;padding:48px 22px">
+    <div style="width:66px;height:66px;border-radius:18px;background:var(--accent-soft);color:var(--accent-strong);display:grid;place-items:center;margin:0 auto 16px">${svgIco(n?n.icon:'<circle cx="12" cy="12" r="9"/>',30)}</div>
+    <h3 style="font-family:'Sora';font-size:18px;margin-bottom:6px;color:var(--text)">${title}</h3>
+    <p style="margin:0 auto 20px;max-width:360px;color:var(--text-faint);line-height:1.5">${desc}</p>
+    <div style="display:flex;justify-content:center">${btn?`<button class="btn primary" onclick="${onclick}">${svgIco('<path d="M12 5v14M5 12h14"/>',17)}${btn}</button>`:''}</div>
+  </div>`;
+}
 
 function renderNav(){
   const vencidos=S.receivables.filter(r=>recEstado(r)==="vencido").length;
@@ -721,14 +732,24 @@ function render(){
   $("#addBtn").classList.toggle("hide",!lbl);
   if(lbl)$("#addBtnLbl").textContent=lbl;
   const v=$("#view");
-  if(ui.view==="inicio")v.innerHTML=viewInicio();
-  else if(ui.view==="clientes")v.innerHTML=ui.clienteSel?viewClienteDetalle():viewClientes();
-  else if(ui.view==="cobrar")v.innerHTML=viewCobrar();
-  else if(ui.view==="movimientos")v.innerHTML=viewMovimientos();
-  else if(ui.view==="cuentas")v.innerHTML=viewCuentas();
-  else if(ui.view==="calendario")v.innerHTML=viewCalendario();
-  else if(ui.view==="reportes")v.innerHTML=viewReportes();
-  else if(ui.view==="config")v.innerHTML=viewConfig();
+  let html="";
+  try{
+    if(ui.view==="inicio")html=viewInicio();
+    else if(ui.view==="clientes")html=ui.clienteSel?viewClienteDetalle():viewClientes();
+    else if(ui.view==="cobrar")html=viewCobrar();
+    else if(ui.view==="movimientos")html=viewMovimientos();
+    else if(ui.view==="cuentas")html=viewCuentas();
+    else if(ui.view==="calendario")html=viewCalendario();
+    else if(ui.view==="reportes")html=viewReportes();
+    else if(ui.view==="config")html=viewConfig();
+    else html=viewInicio();
+  }catch(err){
+    console.error(err);
+    html=`<div class="card pad" style="text-align:center;padding:40px 22px">
+      <p style="color:var(--neg);font-weight:600;margin-bottom:6px">No se pudo mostrar esta sección</p>
+      <p class="hint" style="color:var(--text-faint);font-size:12.5px">${esc(String((err&&err.message)||err))}</p></div>`;
+  }
+  v.innerHTML=html;
   updateThemeBtn();
 }
 
@@ -1344,6 +1365,12 @@ function viewConfig(){
       <div style="display:flex;gap:9px;flex-wrap:wrap">
         <button class="btn" onclick="cfgChangePin()">${svgIco('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',16)}Cambiar PIN</button>
         <button class="btn danger" onclick="cfgRemovePin()">Quitar PIN</button>
+      </div>
+      <div class="field" style="margin-top:14px"><label>Bloqueo automático por inactividad</label>
+        <select onchange="setAutolock(this.value)">
+          ${[["0","Nunca"],["1","1 minuto"],["3","3 minutos"],["5","5 minutos"],["15","15 minutos"]].map(([v,l])=>`<option value="${v}" ${String(autolockMins())===v?'selected':''}>${l}</option>`).join("")}
+        </select>
+        <p class="hint" style="color:var(--text-faint);font-size:12px;margin-top:6px">La app se bloquea y pide el PIN tras ese tiempo sin usarla (o al volver después de ese tiempo).</p>
       </div>`:`
       <p class="hint" style="color:var(--text-dim);margin-bottom:12px">Protege tu información con un PIN que se pide al abrir la app y <b>cifra tus datos</b> en este dispositivo. Incluye código de recuperación por si lo olvidas.</p>
       <p class="hint" style="color:var(--text-faint);margin-bottom:12px;font-size:12.5px">Consejo: descarga un respaldo (abajo) antes de activar el PIN, por si olvidas el PIN y el código.</p>
@@ -1494,7 +1521,7 @@ function formAbono(recId,abId){
   openModal(`<form onsubmit="return saveAbono(event,'${recId}','${abId||''}')">${head(ab?"Editar abono":"Registrar abono")}<div class="modal-body">
     <div class="note" style="margin-bottom:6px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>
     <div>${esc((clientById(r.clienteId)||{}).nombre)} · pendiente <b class="num">${money(pend,r.moneda)}</b></div></div>
-    <div class="field"><label>Monto del abono *</label>${amtInput('monto',r.moneda,ab?ab.monto:pend,'id="abonoMonto" required placeholder="0"')}
+    <div class="field"><label>Monto del abono *</label>${amtInput('monto',r.moneda,ab?ab.monto:'','id="abonoMonto" required placeholder="0"')}
       ${pend>0?`<button type="button" class="btn sm ghost" style="margin-top:7px" onclick="setAmt('abonoMonto',${pend})">Pago total (${money(pend,r.moneda)})</button>`:''}</div>
     <div class="row2">
       <div class="field"><label>Fecha</label><input name="fecha" type="date" value="${ab?ab.fecha:todayISO()}"></div>
@@ -1835,9 +1862,10 @@ function boot(){
   if(!S.onboarded){showOnboarding();return;}                // instalación nueva: bienvenida
   hideGate();render();setTimeout(checkLocalNotify,800);
 }
-function afterUnlock(){                                      // tras desbloquear/crear PIN
+function afterUnlock(toInicio){                              // tras desbloquear/crear PIN
   if(!S.onboarded){S.onboarded=true;save();}                // tener PIN implica haber iniciado
-  hideGate();render();setTimeout(checkLocalNotify,800);
+  if(toInicio){ui.view="inicio";ui.clienteSel=null;window.scrollTo(0,0);try{history.replaceState(null,"",location.pathname);}catch(e){}}
+  hideGate();render();resetIdle();setTimeout(checkLocalNotify,800);
 }
 
 /* ========================================================================
@@ -1882,7 +1910,7 @@ async function tryUnlock(){
     ok=await encUnlockWith(pin,_bootEnvelope.pin);
     if(!ok){const e=document.getElementById("lockErr");if(e)e.textContent="No se pudieron descifrar los datos con ese PIN.";}
   }
-  if(ok){lockFails=0;afterUnlock();}
+  if(ok){lockFails=0;afterUnlock(true);}
   else{
     lockFails++;lockBuf="";
     const dots=document.getElementById("pinDots");if(dots){dots.classList.add("err");setTimeout(()=>dots.classList.remove("err"),320);}
@@ -1890,6 +1918,44 @@ async function tryUnlock(){
     const e=document.getElementById("lockErr");if(e&&!e.textContent)e.textContent=lockFails>=3?"PIN incorrecto. Si lo olvidaste, usa recuperación.":"PIN incorrecto";
   }
 }
+
+/* ---------- Bloqueo por inactividad ---------- */
+let idleTimer=null,_hiddenAt=0;
+function autolockMins(){const m=S.security&&S.security.autolock;return m===undefined?3:(+m||0);} // 0 = nunca; por defecto 3 min
+function pinActive(){return !!(S.security&&S.security.pinHash);}
+function resetIdle(){
+  clearTimeout(idleTimer);
+  if(!pinActive())return;
+  const mins=autolockMins();if(!mins)return;
+  idleTimer=setTimeout(lockNow,mins*60000);
+}
+function lockNow(){
+  if(!pinActive())return;
+  const g=gate();if(g&&g.classList.contains("on"))return;   // ya hay una pantalla de bloqueo/gate abierta
+  clearTimeout(idleTimer);
+  if(DEK){                                                   // datos cifrados: soltar la clave y volver a exigir descifrado
+    try{const raw=JSON.parse(localStorage.getItem(KEY));if(raw&&raw._enc)_bootEnvelope=raw;}catch(e){}
+    DEK=null;
+  }
+  closeModal&&closeModal();
+  if(typeof closeEstado==="function")closeEstado(true);
+  lockBuf="";showLock();
+}
+function armIdle(){
+  ["pointerdown","keydown","touchstart","mousemove","scroll"].forEach(ev=>
+    document.addEventListener(ev,()=>{const g=gate();if(!g||!g.classList.contains("on"))resetIdle();},{passive:true}));
+  document.addEventListener("visibilitychange",()=>{
+    if(!pinActive())return;
+    if(document.hidden){_hiddenAt=Date.now();}
+    else{
+      const mins=autolockMins();
+      if(mins&&_hiddenAt&&(Date.now()-_hiddenAt)>=mins*60000)lockNow();
+      else resetIdle();
+    }
+  });
+  resetIdle();
+}
+function setAutolock(v){S.security=S.security||{};S.security.autolock=+v;save();resetIdle();toast(+v?`Se bloqueará tras ${+v} min sin uso`:"Bloqueo automático desactivado");}
 
 /* ---------- Recuperación ---------- */
 function startRecovery(){
@@ -2195,6 +2261,15 @@ function applyTheme(){
   const t=S.profile.theme||"auto";
   if(t==="auto")document.documentElement.removeAttribute("data-theme");
   else document.documentElement.setAttribute("data-theme",t);
+  syncStatusBar();
+}
+function syncStatusBar(){
+  // la barra de estado (hora, wifi, batería) toma el mismo color del fondo de la app
+  try{
+    const m=document.getElementById("themeColorMeta");if(!m)return;
+    const bg=getComputedStyle(document.body).backgroundColor;
+    if(bg)m.setAttribute("content",bg);
+  }catch(e){}
 }
 function updateThemeBtn(){
   const t=S.profile.theme||"auto";
@@ -2210,7 +2285,7 @@ window.addEventListener("hashchange",()=>{const h=location.hash.slice(1);if(h&&T
   if(!S.profile.displayCur)S.profile.displayCur="CRC";
   ui.cur=S.profile.displayCur;
   const h=location.hash.slice(1);if(h&&TITLES[h])ui.view=h;
-  applyTheme();boot();
+  applyTheme();boot();armIdle();
 })();
 
 // PWA: registrar service worker (solo en la versión publicada; en la vista previa falla en silencio)
