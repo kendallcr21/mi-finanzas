@@ -159,6 +159,7 @@ a{color:var(--accent)}
 
 /* ---------- Table / list ---------- */
 .tablewrap{overflow-x:auto;border:1px solid var(--border);border-radius:var(--radius);background:var(--surface)}
+.only-mobile{display:none}
 table{width:100%;border-collapse:collapse;font-size:14px}
 th{text-align:left;font-size:12px;letter-spacing:.03em;text-transform:uppercase;color:var(--text-faint);font-weight:700;padding:11px 14px;border-bottom:1px solid var(--border);white-space:nowrap}
 td{padding:11px 14px;border-bottom:1px solid var(--border);vertical-align:middle}
@@ -399,8 +400,13 @@ td.r,th.r{text-align:right}
 @media(max-width:560px){
   .col-opt{display:none}
   .hide-sm{display:none}
+  .only-mobile{display:block}
+  .only-mobile.inline{display:inline-block}
+  .tablewrap{overflow-x:hidden}
   .acts{flex-direction:column;align-items:flex-end;gap:5px}
-  td,th{padding:10px 9px}
+  td,th{padding:10px 8px}
+  .mob-sub{font-size:12px;color:var(--text-faint);margin-top:2px;line-height:1.35}
+  .mob-sub .pill{font-size:10.5px;padding:1px 8px}
   .tile .val{font-size:22px}
   .topbar h1{font-size:19px}
   #addBtnLbl{display:none}
@@ -801,12 +807,13 @@ function viewInicio(){
 
   // próximos vencimientos
   const pend=S.receivables.filter(r=>recPendiente(r)>0).sort((a,b)=>(a.fechaVencimiento||"9999").localeCompare(b.fechaVencimiento||"9999")).slice(0,6);
-  const prox=pend.length?`<div class="tablewrap"><table><thead><tr><th>Cliente</th><th>Detalle</th><th class="r">Pendiente</th><th>Vence</th><th>Estado</th></tr></thead><tbody>
+  const prox=pend.length?`<div class="tablewrap"><table><thead><tr><th class="col-opt">Cliente</th><th>Detalle</th><th class="r">Pendiente</th><th class="col-opt">Vence</th><th>Estado</th></tr></thead><tbody>
     ${pend.map(r=>{const e=recEstado(r);const d=daysUntil(r.fechaVencimiento);
       const venceTxt=r.fechaVencimiento?(d<0?`hace ${-d}d`:d===0?"hoy":`en ${d}d`):"sin fecha";
-      return `<tr class="rowclick" onclick="verCliente('${r.clienteId}')"><td><b>${esc((clientById(r.clienteId)||{}).nombre||"—")}</b></td>
-      <td>${esc(r.descripcion||"—")}</td><td class="r num"><b>${money(recPendiente(r),r.moneda)}</b></td>
-      <td>${fmtDate(r.fechaVencimiento)}<br><span class="chip">${venceTxt}</span></td><td><span class="pill ${e}">${ESTADO_LBL[e]}</span></td></tr>`;}).join("")}
+      const nom=esc((clientById(r.clienteId)||{}).nombre||"—");
+      return `<tr class="rowclick" onclick="verCliente('${r.clienteId}')"><td class="col-opt"><b>${nom}</b></td>
+      <td><span class="only-mobile" style="font-weight:700">${nom}</span>${esc(r.descripcion||"—")}<span class="only-mobile mob-sub">${r.fechaVencimiento?`Vence ${fmtDate(r.fechaVencimiento)} · ${venceTxt}`:"Sin fecha de vencimiento"}</span></td><td class="r num"><b>${money(recPendiente(r),r.moneda)}</b></td>
+      <td class="col-opt">${fmtDate(r.fechaVencimiento)}<br><span class="chip">${venceTxt}</span></td><td><span class="pill ${e}">${ESTADO_LBL[e]}</span></td></tr>`;}).join("")}
   </tbody></table></div>`:`<div class="card pad empty"><p>No tienes cobros pendientes. ¡Todo al día!</p></div>`;
 
   return `
@@ -1094,12 +1101,12 @@ function viewCobrar(){
     const e=recEstado(r),d=daysUntil(r.fechaVencimiento);
     const venceTxt=r.fechaVencimiento?(d<0?`<span style="color:var(--neg)">hace ${-d}d</span>`:d===0?'<span style="color:var(--warn)">hoy</span>':`en ${d}d`):"—";
     return `<tr class="rowclick" onclick="verCliente('${r.clienteId}')">
-      <td><b>${esc((clientById(r.clienteId)||{}).nombre||"—")}</b><br><span class="hint" style="font-size:12.5px;color:var(--text-faint)">${esc(r.descripcion||"")}</span></td>
+      <td><b>${esc((clientById(r.clienteId)||{}).nombre||"—")}</b><br><span class="hint" style="font-size:12.5px;color:var(--text-faint)">${esc(r.descripcion||"")}</span><span class="only-mobile mob-sub"><span class="pill ${e}">${ESTADO_LBL[e]}</span>${r.fechaVencimiento?` · vence ${fmtDate(r.fechaVencimiento)}`:""}</span></td>
       <td class="r num col-opt">${money(r.montoOriginal,r.moneda)}</td>
       <td class="r num col-opt" style="color:var(--pos)">${money(recAbonado(r),r.moneda)}</td>
       <td class="r num"><b>${money(recPendiente(r),r.moneda)}</b></td>
       <td class="col-opt">${fmtDate(r.fechaVencimiento)}<br><span class="hint" style="font-size:12px">${venceTxt}</span></td>
-      <td><span class="pill ${e}">${ESTADO_LBL[e]}</span></td>
+      <td class="col-opt"><span class="pill ${e}">${ESTADO_LBL[e]}</span></td>
       <td class="r"><div class="acts">
         ${recPendiente(r)>0?`<button class="btn sm primary" title="Registrar abono" onclick="event.stopPropagation();formAbono('${r.id}')">${svgIco('<path d="M12 5v14M5 12l7 7 7-7"/>',15)}<span class="hide-sm">Abonar</span></button>`:`<span class="chip">✓</span>`}
         ${(remCfg().enabled&&recPendiente(r)>0)?`<a class="btn wa sm icon" href="${waLink(r)}" target="_blank" rel="noopener" title="Recordar por WhatsApp" onclick="event.stopPropagation();markReminded('${r.id}')">${icoWA()}</a>`:""}
@@ -1112,7 +1119,7 @@ function viewCobrar(){
     <div class="tile"><div class="lbl"><span class="dot" style="background:var(--warn)"></span>Pendiente total · Dólares</div><div class="val num">${money(totUSD,"USD")}</div></div>
   </div>
   <div class="seg" style="margin-bottom:14px">${Object.entries(filtros).map(([k,v])=>`<button class="${cobrarFiltro===k?'active':''}" onclick="setCobrarFiltro('${k}')">${v}</button>`).join("")}</div>
-  <div class="tablewrap"><table><thead><tr><th>Cliente / detalle</th><th class="r col-opt">Monto</th><th class="r col-opt">Abonado</th><th class="r">Pendiente</th><th class="col-opt">Vence</th><th>Estado</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  <div class="tablewrap"><table><thead><tr><th>Cliente / detalle</th><th class="r col-opt">Monto</th><th class="r col-opt">Abonado</th><th class="r">Pendiente</th><th class="col-opt">Vence</th><th class="col-opt">Estado</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 function setCobrarFiltro(k){cobrarFiltro=k;render();}
 
