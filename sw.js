@@ -1,5 +1,5 @@
 /* Mi Finanzas — service worker (offline-first, app shell) */
-const VERSION = "mifinanzas-v6";
+const VERSION = "mifinanzas-v7";
 const CORE = [
   "./",
   "./index.html",

@@ -184,7 +184,19 @@ td.r,th.r{text-align:right}
 
 /* progress */
 .prog{height:7px;border-radius:5px;background:var(--surface-3);overflow:hidden}
-.prog > i{display:block;height:100%;background:var(--accent);border-radius:5px}
+.prog > i{display:block;height:100%;background:var(--accent);border-radius:5px;transition:width .5s ease}
+
+/* ---------- Salud financiera ---------- */
+.salud-card{display:flex;gap:22px;align-items:center;flex-wrap:wrap}
+.salud-gauge{flex:0 0 164px;text-align:center;margin:0 auto}
+.salud-svg{width:164px;height:auto;display:block;margin:0 auto}
+.salud-svg path:last-of-type{transition:stroke-dasharray .6s ease}
+.salud-nivel{font-family:Sora,sans-serif;font-weight:700;font-size:16px;margin-top:-2px}
+.salud-factores{flex:1 1 250px;min-width:0;display:flex;flex-direction:column;gap:14px}
+.salud-f-top{display:flex;justify-content:space-between;align-items:center;font-size:13.5px;font-weight:600;gap:10px;margin-bottom:6px}
+.salud-f-sub{font-size:12px;color:var(--text-faint);margin-top:5px;line-height:1.4}
+.salud-f.muted .salud-f-top{color:var(--text-faint);font-weight:500}
+@media(max-width:560px){.salud-card{gap:10px}.salud-gauge{flex-basis:100%}}
 
 /* ---------- Modal ---------- */
 .scrim{position:fixed;inset:0;background:rgba(10,18,15,.5);backdrop-filter:blur(2px);display:none;align-items:flex-end;justify-content:center;z-index:100;padding:0}
@@ -882,6 +894,7 @@ function viewInicio(){
   </div>
   ${tiles}
   ${consolidadoBanner(cur)}
+  ${saludCard(cur)}
   ${remindersSection()}
   <div class="section-head"><h2>Ingresos vs. gastos</h2><span class="hint">Últimos 6 meses · ${cur}</span></div>
   <div class="card pad chart">${barChart(cur)}</div>
@@ -918,6 +931,89 @@ function remindersSection(){
 }
 
 function kfmt(v){v=Math.round(v);if(v>=1e6)return (v/1e6).toFixed(v%1e6?1:0).replace(/\.0$/,"")+"M";if(v>=1000)return Math.round(v/1000)+"k";return String(v);}
+/* ---- Salud financiera ---- */
+function mesesRecientes(cur,n){
+  const now=new Date(),arr=[];
+  for(let i=n-1;i>=0;i--){const d=new Date(now.getFullYear(),now.getMonth()-i,1);const mk=d.toISOString().slice(0,7);arr.push({mk,ing:movsMes(cur,"ingreso",mk),gas:movsMes(cur,"gasto",mk)});}
+  return arr;
+}
+function cobrosVencidos(cur){return S.receivables.filter(r=>r.moneda===cur&&r.fechaVencimiento&&recPendiente(r)>0&&daysUntil(r.fechaVencimiento)<0).reduce((s,r)=>s+recPendiente(r),0);}
+function nivelSalud(score){
+  if(score>=80)return{label:"Excelente",color:"var(--pos)"};
+  if(score>=60)return{label:"Buena",color:"var(--accent)"};
+  if(score>=40)return{label:"Regular",color:"var(--warn)"};
+  return{label:"En riesgo",color:"var(--neg)"};
+}
+const clampN=(v,a,b)=>Math.max(a,Math.min(b,v));
+function saludFinanciera(cur){
+  const m3=mesesRecientes(cur,3);
+  const sumIng=m3.reduce((s,x)=>s+x.ing,0),sumGas=m3.reduce((s,x)=>s+x.gas,0);
+  const disp=disponiblePorMoneda(cur);
+  const factores=[];
+  // F1 · flujo de caja / ahorro (3 meses)
+  if(sumIng>0||sumGas>0){
+    const net=sumIng-sumGas;
+    const rate=sumIng>0?net/sumIng:-1;
+    const sc=clampN((rate+0.2)/0.5*100,0,100);
+    factores.push({key:"flujo",peso:0.3,score:sc,label:"Flujo de caja",
+      sub:net>=0?`Ahorras ${Math.round(rate*100)}% · neto ${money(net,cur)} (3 meses)`:`Gastas ${money(-net,cur)} más de lo que ingresas (3 meses)`});
+  } else factores.push({key:"flujo",peso:0.3,sinDatos:true,label:"Flujo de caja",sub:"Aún sin ingresos ni gastos registrados"});
+  // F2 · colchón de reserva (meses de gasto cubiertos)
+  const mesesGas=m3.filter(x=>x.gas>0).length, avgGas=mesesGas>0?sumGas/mesesGas:0;
+  if(avgGas>0){
+    const meses=disp/avgGas;
+    let sc; if(meses>=6)sc=100; else if(meses>=3)sc=70+(meses-3)/3*30; else if(meses>=1)sc=40+(meses-1)/2*30; else sc=meses*40;
+    factores.push({key:"colchon",peso:0.3,score:clampN(sc,0,100),label:"Colchón de reserva",
+      sub:disp<=0?"Sin dinero disponible para cubrir gastos":`Tu dinero alcanza para ${meses>=24?"más de 2 años":meses.toFixed(1)+" meses"} de gastos`});
+  } else factores.push({key:"colchon",peso:0.3,sinDatos:true,label:"Colchón de reserva",sub:"Registra tus gastos para calcularlo"});
+  // F3 · tarjetas de crédito (solo si usas alguna en esta moneda)
+  if(S.accounts.some(a=>a.moneda===cur&&esCredito(a))){
+    const deuda=deudaCreditoPorMoneda(cur);
+    if(deuda<=0)factores.push({key:"tarjetas",peso:0.2,score:100,label:"Tarjetas de crédito",sub:"Sin saldo pendiente 👍"});
+    else{const ratio=deuda/(Math.max(0,disp)+deuda);
+      factores.push({key:"tarjetas",peso:0.2,score:clampN(100*(1-ratio),0,100),label:"Tarjetas de crédito",sub:`Debes ${money(deuda,cur)} en tarjetas`});}
+  }
+  // F4 · cobros a clientes (solo si tienes cartera en esta moneda)
+  const cobrar=porCobrarPorMoneda(cur);
+  if(cobrar>0){
+    const venc=cobrosVencidos(cur),ratio=venc/cobrar;
+    factores.push({key:"cartera",peso:0.2,score:clampN(100*(1-ratio),0,100),label:"Cobros a clientes",
+      sub:venc>0?`${money(venc,cur)} vencidos de ${money(cobrar,cur)} por cobrar`:`Todo al día · ${money(cobrar,cur)} por cobrar`});
+  }
+  const activos=factores.filter(f=>!f.sinDatos);
+  if(!activos.length)return{sinDatos:true,factores};
+  const pesoTot=activos.reduce((s,f)=>s+f.peso,0);
+  const score=Math.round(activos.reduce((s,f)=>s+f.score*f.peso,0)/pesoTot);
+  return{score,...nivelSalud(score),factores,sinDatos:false};
+}
+function saludGauge(score,color){
+  const r=74,cx=90,cy=92,arc=Math.PI*r,f=clampN(score/100,0,1);
+  const d=`M ${cx-r} ${cy} A ${r} ${r} 0 0 1 ${cx+r} ${cy}`;
+  return `<svg viewBox="0 0 180 112" class="salud-svg" role="img" aria-label="Puntaje de salud financiera: ${score} de 100">
+    <path d="${d}" fill="none" stroke="var(--surface-3)" stroke-width="13" stroke-linecap="round"/>
+    <path d="${d}" fill="none" stroke="${color}" stroke-width="13" stroke-linecap="round" stroke-dasharray="${(arc*f).toFixed(1)} ${(arc+12).toFixed(1)}"/>
+    <text x="${cx}" y="84" text-anchor="middle" font-family="Sora,sans-serif" font-weight="700" font-size="34" fill="${color}">${score}</text>
+    <text x="${cx}" y="105" text-anchor="middle" font-size="11" fill="var(--text-faint)">de 100</text>
+  </svg>`;
+}
+function saludCard(cur){
+  const s=saludFinanciera(cur);
+  if(s.sinDatos)return `<div class="section-head"><h2>Salud financiera</h2><span class="hint">${cur}</span></div>
+    <div class="card pad empty"><p style="margin:0">Registra tus movimientos y cuentas en ${cur} para ver aquí un indicador de tu salud financiera.</p></div>`;
+  const rows=s.factores.map(f=>{
+    if(f.sinDatos)return `<div class="salud-f muted"><div class="salud-f-top"><span>${f.label}</span><span class="chip">Sin datos</span></div><div class="salud-f-sub">${f.sub}</div></div>`;
+    const c=nivelSalud(f.score).color;
+    return `<div class="salud-f"><div class="salud-f-top"><span>${f.label}</span><b class="num" style="color:${c}">${Math.round(f.score)}</b></div>
+      <div class="prog"><i style="width:${Math.round(f.score)}%;background:${c}"></i></div>
+      <div class="salud-f-sub">${f.sub}</div></div>`;
+  }).join("");
+  return `<div class="section-head"><h2>Salud financiera</h2><span class="hint">${cur} · estimación orientativa</span></div>
+    <div class="card pad salud-card">
+      <div class="salud-gauge">${saludGauge(s.score,s.color)}<div class="salud-nivel" style="color:${s.color}">${s.label}</div></div>
+      <div class="salud-factores">${rows}</div>
+    </div>`;
+}
+
 function barChart(cur){
   const now=new Date(); const months=[];
   for(let i=5;i>=0;i--){const d=new Date(now.getFullYear(),now.getMonth()-i,1);months.push(d.toISOString().slice(0,7));}
