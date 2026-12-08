@@ -174,7 +174,7 @@ td.r,th.r{text-align:right}
 .pill.parcial{color:var(--info);background:var(--info-soft)}
 .pill.pendiente{color:var(--warn);background:var(--warn-soft)}
 .pill.vencido{color:var(--neg);background:var(--neg-soft)}
-.chip{display:inline-block;font-size:12px;font-weight:600;color:var(--text-dim);background:var(--surface-2);border:1px solid var(--border);border-radius:7px;padding:2px 8px}
+.chip{display:inline-block;font-size:12px;font-weight:600;color:var(--text-dim);background:var(--surface-2);border:1px solid var(--border);border-radius:7px;padding:2px 8px;white-space:nowrap}
 .money.pos{color:var(--pos)}
 .money.neg{color:var(--neg)}
 
@@ -899,15 +899,15 @@ function viewClientes(){
     const venc=recs.some(r=>recEstado(r)==="vencido");
     let pend=[]; if(pendCRC>0)pend.push(money(pendCRC,"CRC")); if(pendUSD>0)pend.push(money(pendUSD,"USD"));
     return `<tr class="rowclick" onclick="verCliente('${c.id}')">
-      <td><b>${esc(c.nombre)}</b>${c.notas?`<br><span class="hint" style="color:var(--text-faint);font-size:12.5px">${esc(c.notas)}</span>`:""}</td>
-      <td>${c.telefono?esc(c.telefono):'<span style="color:var(--text-faint)">—</span>'}</td>
+      <td><b>${esc(c.nombre)}</b>${c.notas?`<br><span class="hint" style="color:var(--text-faint);font-size:12.5px">${esc(c.notas)}</span>`:""}${c.telefono?`<span class="only-mobile mob-sub">${esc(c.telefono)}</span>`:""}</td>
+      <td class="col-opt">${c.telefono?esc(c.telefono):'<span style="color:var(--text-faint)">—</span>'}</td>
       <td class="r num"><b class="${pend.length?'money neg':''}">${pend.length?pend.join(" · "):"—"}</b></td>
       <td>${activos?`<span class="chip">${activos} activa${activos>1?'s':''}</span>`:'<span class="chip">al día</span>'}${venc?' <span class="pill vencido">Vencido</span>':''}</td>
     </tr>`;
   }).join("");
   return `<div class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4-4"/></svg>
     <input id="cliSearch" type="search" placeholder="Buscar cliente por nombre o teléfono…" value="${esc(clienteSearch)}" oninput="clienteSearch=this.value;scheduleCliRender()"></div>
-  <div class="tablewrap"><table><thead><tr><th>Cliente</th><th>Teléfono</th><th class="r">Pendiente</th><th>Deudas</th></tr></thead><tbody>${rows||`<tr><td colspan="4" class="empty" style="padding:24px">Sin clientes que coincidan con “${esc(clienteSearch)}”.</td></tr>`}</tbody></table></div>`;
+  <div class="tablewrap"><table><thead><tr><th>Cliente</th><th class="col-opt">Teléfono</th><th class="r">Pendiente</th><th>Deudas</th></tr></thead><tbody>${rows||`<tr><td colspan="4" class="empty" style="padding:24px">Sin clientes que coincidan con “${esc(clienteSearch)}”.</td></tr>`}</tbody></table></div>`;
 }
 
 function verCliente(id){ui.view="clientes";ui.clienteSel=id;window.scrollTo(0,0);render();}
@@ -1108,7 +1108,7 @@ function viewCobrar(){
       <td class="col-opt">${fmtDate(r.fechaVencimiento)}<br><span class="hint" style="font-size:12px">${venceTxt}</span></td>
       <td class="col-opt"><span class="pill ${e}">${ESTADO_LBL[e]}</span></td>
       <td class="r"><div class="acts">
-        ${recPendiente(r)>0?`<button class="btn sm primary" title="Registrar abono" onclick="event.stopPropagation();formAbono('${r.id}')">${svgIco('<path d="M12 5v14M5 12l7 7 7-7"/>',15)}<span class="hide-sm">Abonar</span></button>`:`<span class="chip">✓</span>`}
+        ${recPendiente(r)>0?`<button class="btn sm primary" title="Registrar abono" onclick="event.stopPropagation();formAbono('${r.id}')">${svgIco('<path d="M12 5v14M5 12l7 7 7-7"/>',15)}Abonar</button>`:`<span class="chip" title="Deuda saldada">✓ Pagado</span>`}
         ${(remCfg().enabled&&recPendiente(r)>0)?`<a class="btn wa sm icon" href="${waLink(r)}" target="_blank" rel="noopener" title="Recordar por WhatsApp" onclick="event.stopPropagation();markReminded('${r.id}')">${icoWA()}</a>`:""}
       </div></td>
     </tr>`;
