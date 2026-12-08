@@ -222,6 +222,15 @@ td.r,th.r{text-align:right}
 .abono-item:last-child{border-bottom:0}
 .abono-item .ico{width:34px;height:34px;border-radius:9px;background:var(--pos-soft);color:var(--pos);display:grid;place-items:center;flex:none}
 .abono-item .ico svg{width:17px;height:17px}
+/* plan de pagos / cuotas */
+.cuota-row{display:flex;align-items:center;gap:11px;padding:9px 0;border-bottom:1px dashed var(--border)}
+.cuota-row:last-child{border-bottom:0}
+.cuota-main{flex:1;min-width:0}
+.cuota-n{width:26px;height:26px;border-radius:50%;background:var(--surface-2);border:1px solid var(--border);color:var(--text-dim);display:grid;place-items:center;font-size:12.5px;font-weight:700;flex:none}
+.cuota-n.on{background:var(--pos-soft);border-color:transparent;color:var(--pos)}
+.plan-prev{background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:4px 12px;max-height:208px;overflow-y:auto}
+.plan-prev-row{display:flex;align-items:center;gap:11px;padding:8px 0;border-bottom:1px dashed var(--border);font-size:13.5px}
+.plan-prev-row:last-child{border-bottom:0}
 
 /* chart */
 .chart svg{width:100%;height:auto;display:block}
@@ -627,6 +636,44 @@ function recEstado(r){
   return "pendiente";
 }
 const ESTADO_LBL={pagado:"Pagado",parcial:"Parcial",pendiente:"Pendiente",vencido:"Vencido"};
+/* ---- Plan de pagos / cuotas ---- */
+function planFecha(startISO,freq,i){
+  const d=new Date((startISO||todayISO())+"T00:00:00");
+  if(freq==="semanal")d.setDate(d.getDate()+7*i);
+  else if(freq==="quincenal")d.setDate(d.getDate()+15*i);
+  else { // mensual: mantiene el día del mes y lo ajusta al último día si el mes es más corto (ej. 31 ene → 28 feb)
+    const day=d.getDate();d.setDate(1);d.setMonth(d.getMonth()+i);
+    const dim=new Date(d.getFullYear(),d.getMonth()+1,0).getDate();
+    d.setDate(Math.min(day,dim));
+  }
+  return d.toISOString().slice(0,10);
+}
+function planCuotasCalc(monto,n,freq,inicio,moneda){
+  n=Math.max(1,Math.min(60,Math.floor(n||1)));
+  const dec=moneda==="USD"?100:1;                       // redondeo: colones enteros, dólares a centavos
+  const base=Math.round((monto/n)*dec)/dec;
+  const cuotas=[];let acum=0;
+  for(let i=0;i<n;i++){
+    let m=i===n-1?Math.round((monto-acum)*dec)/dec:base;  // la última ajusta el redondeo
+    acum+=m;
+    cuotas.push({id:uid(),n:i+1,monto:m,fecha:planFecha(inicio,freq,i)});
+  }
+  return cuotas;
+}
+function planEstado(r){
+  if(!r.plan||!Array.isArray(r.plan.cuotas))return [];
+  let pool=recAbonado(r);
+  return r.plan.cuotas.map(cu=>{
+    const cubierto=Math.min(+cu.monto||0,pool);pool=Math.max(0,pool-cubierto);
+    const falta=Math.max(0,(+cu.monto||0)-cubierto);
+    let estado=falta<=0.009?"pagada":(cubierto>0.009?"parcial":"pendiente");
+    if(estado!=="pagada"&&cu.fecha&&daysUntil(cu.fecha)<0)estado="vencida";
+    return {...cu,cubierto,falta,estado};
+  });
+}
+function planProxima(r){const e=planEstado(r).filter(c=>c.estado!=="pagada");return e.length?e[0]:null;}
+const CUOTA_PILL={pagada:"pagado",parcial:"parcial",pendiente:"pendiente",vencida:"vencido"};
+const CUOTA_TXT={pagada:"Pagada",parcial:"Parcial",pendiente:"Pendiente",vencida:"Vencida"};
 function accBalance(a){
   let b=+a.saldoInicial||0;
   for(const m of S.movements)if(m.cuentaId===a.id)b+=m.tipo==="ingreso"?(+m.monto||0):-(+m.monto||0);
@@ -988,9 +1035,11 @@ function viewClienteDetalle(){
       <div style="display:flex;gap:8px;margin-top:13px;flex-wrap:wrap">
         ${pend>0?`<button class="btn primary sm" onclick="formAbono('${r.id}')">${svgIco('<path d="M12 5v14M5 12l7 7 7-7"/>',15)}Registrar abono</button>`:`<span class="pill pagado" style="padding:6px 11px">Deuda saldada</span>`}
         ${pend>0?waBtn(r,"Recordar por WhatsApp"):""}
+        ${(pend>0&&!(r.plan&&r.plan.cuotas&&r.plan.cuotas.length))?`<button class="btn sm ghost" onclick="formPlan('${r.id}')">${svgIco('<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M3 10h18M8 2v4M16 2v4"/>',15)}Plan de pagos</button>`:""}
         <button class="btn sm ghost" onclick="formDeuda('${r.id}')">Editar</button>
         <button class="btn sm ghost danger" onclick="delDeuda('${r.id}')">Eliminar</button>
       </div>
+      ${planBlockHTML(r)}
       ${r.notas?`<div class="note" style="margin-top:12px"><span style="flex:none">${svgIco('<path d="M4 4h16v12l-4 4H4z"/><path d="M16 16v4M16 16h4"/>',15)}</span><div style="font-size:13px">${esc(r.notas)}</div></div>`:""}
       ${r.abonos.length?`<div style="margin-top:12px;border-top:1px solid var(--border);padding-top:4px"><div class="hint" style="font-size:12px;color:var(--text-faint);margin:6px 0">Historial de abonos</div>${abonos}</div>`:""}
     </div>`;
@@ -1566,7 +1615,7 @@ function delDeuda(id){const r=S.receivables.find(x=>x.id===id);if(!r)return;
 }
 
 /* ---- Abono ---- */
-function formAbono(recId,abId){
+function formAbono(recId,abId,prefMonto,prefFecha){
   const r=S.receivables.find(x=>x.id===recId);if(!r)return;
   const ab=abId?(r.abonos||[]).find(a=>a.id===abId):null;
   _abonoPhoto=ab&&ab.foto?ab.foto:"";
@@ -1576,10 +1625,10 @@ function formAbono(recId,abId){
   openModal(`<form onsubmit="return saveAbono(event,'${recId}','${abId||''}')">${head(ab?"Editar abono":"Registrar abono")}<div class="modal-body">
     <div class="note" style="margin-bottom:6px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>
     <div>${esc((clientById(r.clienteId)||{}).nombre)} · pendiente <b class="num">${money(pend,r.moneda)}</b></div></div>
-    <div class="field"><label>Monto del abono *</label>${amtInput('monto',r.moneda,ab?ab.monto:'','id="abonoMonto" required placeholder="0"')}
+    <div class="field"><label>Monto del abono *</label>${amtInput('monto',r.moneda,ab?ab.monto:(prefMonto!=null&&prefMonto!==""?prefMonto:""),'id="abonoMonto" required placeholder="0"')}
       ${pend>0?`<button type="button" class="btn sm ghost" style="margin-top:7px" onclick="setAmt('abonoMonto',${pend})">Pago total (${money(pend,r.moneda)})</button>`:''}</div>
     <div class="row2">
-      <div class="field"><label>Fecha</label><input name="fecha" type="date" value="${ab?ab.fecha:todayISO()}"></div>
+      <div class="field"><label>Fecha</label><input name="fecha" type="date" value="${ab?ab.fecha:(prefFecha||todayISO())}"></div>
       <div class="field"><label>Método</label><select name="metodo">${METODOS.map(m=>`<option ${m===(ab?ab.metodo:r.tipoPago)?'selected':''}>${m}</option>`).join("")}</select></div>
     </div>
     <div class="field"><label>Entra a la cuenta</label><select name="cuentaId">${cuentas.map(a=>`<option value="${a.id}" ${ab&&ab.cuentaId===a.id?'selected':''}>${esc(a.nombre)} (${money(accBalance(a),a.moneda)})</option>`).join("")}</select></div>
@@ -1604,6 +1653,73 @@ function delAbono(recId,abId){const r=S.receivables.find(x=>x.id===recId);if(!r)
   r.abonos=r.abonos.filter(a=>a.id!==abId);
   S.movements=S.movements.filter(m=>!(m.origen==="abono"&&m.refId===abId));
   save();render();toast("Abono eliminado");
+}
+
+/* ---- Plan de pagos / cuotas ---- */
+function planBlockHTML(r){
+  if(!r.plan||!r.plan.cuotas||!r.plan.cuotas.length)return "";
+  const est=planEstado(r);
+  const pagadas=est.filter(c=>c.estado==="pagada").length,total=est.length;
+  const prox=est.find(c=>c.estado!=="pagada");
+  const rows=est.map(c=>{
+    const canPay=recPendiente(r)>0&&c.estado!=="pagada";
+    return `<div class="cuota-row">
+      <span class="cuota-n ${c.estado==="pagada"?"on":""}">${c.estado==="pagada"?"✓":c.n}</span>
+      <div class="cuota-main"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b class="num">${money(c.monto,r.moneda)}</b><span class="pill ${CUOTA_PILL[c.estado]}" style="padding:1px 8px">${CUOTA_TXT[c.estado]}</span></div>
+        <div class="hint" style="font-size:12px;color:var(--text-faint);margin-top:2px">${fmtDate(c.fecha)}${(c.cubierto>0.009&&c.estado!=="pagada")?` · abonado ${money(c.cubierto,r.moneda)} de ${money(c.monto,r.moneda)}`:""}</div></div>
+      ${canPay?`<button class="btn sm ${c.estado==="vencida"?"primary":"ghost"}" onclick="formAbono('${r.id}','',${c.falta},'${c.fecha}')">Abonar</button>`:""}
+    </div>`;
+  }).join("");
+  return `<div style="margin-top:12px;border-top:1px solid var(--border);padding-top:10px">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:9px;gap:10px">
+      <div class="hint" style="font-size:12.5px;color:var(--text-dim);font-weight:600">${svgIco('<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M3 10h18M8 2v4M16 2v4"/>',14)} Plan de pagos · ${pagadas}/${total} cuotas${prox?` · próxima ${fmtDate(prox.fecha)}`:" · ¡completado!"}</div>
+      <button class="btn icon ghost sm danger" title="Eliminar plan" onclick="delPlan('${r.id}')">${svgIco('<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/>',15)}</button>
+    </div>${rows}</div>`;
+}
+function formPlan(recId){
+  const r=S.receivables.find(x=>x.id===recId);if(!r)return;
+  const pend=recPendiente(r);
+  if(pend<=0){toast("Esta deuda ya está saldada");return;}
+  const nom=esc((clientById(r.clienteId)||{}).nombre||"");
+  openModal(`<form onsubmit="return savePlan(event,'${recId}')">${head("Plan de pagos")}<div class="modal-body">
+    <div class="note" style="margin-bottom:6px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>
+      <div>${nom} · a repartir <b class="num">${money(pend,r.moneda)}</b></div></div>
+    <div class="row2">
+      <div class="field"><label>Número de cuotas</label><input name="n" type="number" min="2" max="60" value="3" inputmode="numeric" oninput="planPreview('${recId}')"></div>
+      <div class="field"><label>Frecuencia</label><select name="freq" onchange="planPreview('${recId}')">
+        <option value="semanal">Semanal</option><option value="quincenal" selected>Quincenal</option><option value="mensual">Mensual</option></select></div>
+    </div>
+    <div class="field"><label>Primera cuota</label><input name="inicio" type="date" value="${todayISO()}" onchange="planPreview('${recId}')"></div>
+    <div class="hint" style="font-size:12.5px;color:var(--text-dim);font-weight:600;margin:4px 0 6px">Vista previa</div>
+    <div id="planPrev" class="plan-prev"></div>
+    <p class="hinttext">El plan es un calendario de pagos esperados. Cada abono que registres va cubriendo las cuotas en orden.</p>
+  </div>${foot("Crear plan")}</form>`);
+  planPreview(recId);
+}
+function planReadForm(){
+  const f=document.querySelector('#modal form');if(!f)return null;
+  return {n:Math.max(2,Math.min(60,parseInt(f.n.value)||2)),freq:f.freq.value,inicio:f.inicio.value||todayISO()};
+}
+function planPreview(recId){
+  const r=S.receivables.find(x=>x.id===recId);if(!r)return;
+  const v=planReadForm();if(!v)return;
+  const cuotas=planCuotasCalc(recPendiente(r),v.n,v.freq,v.inicio,r.moneda);
+  const el=document.getElementById("planPrev");if(!el)return;
+  el.innerHTML=cuotas.map(c=>`<div class="plan-prev-row"><span class="cuota-n">${c.n}</span><span style="flex:1">${fmtDate(c.fecha)}</span><b class="num">${money(c.monto,r.moneda)}</b></div>`).join("");
+}
+function savePlan(e,recId){
+  e.preventDefault();
+  const r=S.receivables.find(x=>x.id===recId);if(!r)return false;
+  const v=planReadForm();if(!v)return false;
+  const cuotas=planCuotasCalc(recPendiente(r),v.n,v.freq,v.inicio,r.moneda);
+  r.plan={freq:v.freq,inicio:v.inicio,cuotas,createdAt:todayISO()};
+  save();closeModal();render();toast(`Plan de ${cuotas.length} cuotas creado`);
+  return false;
+}
+function delPlan(recId){
+  const r=S.receivables.find(x=>x.id===recId);if(!r||!r.plan)return;
+  if(!confirmBox("¿Eliminar el plan de pagos?","Los abonos ya registrados se conservan; solo se quita el calendario de cuotas."))return;
+  delete r.plan;save();render();toast("Plan eliminado");
 }
 
 /* ---- Movimiento ---- */
