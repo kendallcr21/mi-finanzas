@@ -331,6 +331,42 @@ td.r,th.r{text-align:right}
 .lightbox{position:fixed;inset:0;background:rgba(0,0,0,.85);display:none;align-items:center;justify-content:center;z-index:400;padding:20px}
 .lightbox.on{display:flex}
 .lightbox img{max-width:100%;max-height:92vh;border-radius:12px}
+/* estado de cuenta (documento imprimible/compartible) */
+.stmt-overlay{position:fixed;inset:0;background:rgba(10,20,16,.55);z-index:450;display:none;overflow-y:auto;padding:0}
+.stmt-overlay.on{display:block}
+.stmt-toolbar{position:sticky;top:0;z-index:2;display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:12px 16px;background:var(--surface);border-bottom:1px solid var(--border)}
+.stmt-toolbar .sp{flex:1}
+.stmt-sheet{background:#ffffff;color:#14201b;max-width:720px;margin:18px auto 40px;border-radius:14px;box-shadow:0 12px 40px rgba(0,0,0,.3);padding:34px 38px;font-size:14px}
+.stmt-sheet *{color:inherit}
+.stmt-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap;border-bottom:2px solid #0e7c66;padding-bottom:16px;margin-bottom:18px}
+.stmt-brand{display:flex;align-items:center;gap:11px}
+.stmt-logo{width:40px;height:40px;border-radius:11px;background:linear-gradient(135deg,#12916f,#0a6553);display:grid;place-items:center;color:#fff;font-family:Sora;font-weight:800;font-size:21px}
+.stmt-brand b{font-family:Sora;font-size:17px;color:#14201b}
+.stmt-brand small{color:#5a685f;font-size:12px}
+.stmt-title{text-align:right}
+.stmt-title h3{font-family:Sora;margin:0;font-size:20px;color:#0a6553}
+.stmt-title small{color:#5a685f;font-size:12px}
+.stmt-meta{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:16px;font-size:13px}
+.stmt-meta .k{color:#5a685f;font-size:11px;text-transform:uppercase;letter-spacing:.04em}
+.stmt-sheet table{width:100%;border-collapse:collapse;margin:6px 0 2px;font-size:13px}
+.stmt-sheet th{text-align:left;font-family:Sora;font-size:11px;letter-spacing:.03em;color:#5a685f;border-bottom:1.5px solid #d3dcd7;padding:7px 8px}
+.stmt-sheet td{padding:8px;border-bottom:1px solid #eef2f0;vertical-align:top}
+.stmt-sheet td.r,.stmt-sheet th.r{text-align:right;font-variant-numeric:tabular-nums}
+.stmt-badge{display:inline-block;font-size:10.5px;font-weight:700;padding:2px 8px;border-radius:20px}
+.sb-pend{background:#f8e8cf;color:#8a5209}.sb-venc{background:#fadfdb;color:#a32a20}.sb-pag{background:#d7eede;color:#116039}.sb-par{background:#dbe8f7;color:#1f4f85}
+.stmt-tot{margin-top:16px;border-top:2px solid #d3dcd7;padding-top:12px;display:flex;flex-direction:column;gap:5px;align-items:flex-end}
+.stmt-tot .row{display:flex;gap:18px;font-size:13.5px;min-width:260px;justify-content:space-between}
+.stmt-tot .grand{font-family:Sora;font-weight:800;font-size:18px;color:#0a6553;border-top:1px solid #eef2f0;padding-top:8px;margin-top:3px}
+.stmt-pay{margin-top:18px;background:#d8ece5;border-radius:10px;padding:12px 14px;font-size:13px;color:#0a6553}
+.stmt-foot{margin-top:20px;border-top:1px solid #eef2f0;padding-top:12px;color:#7d8c83;font-size:11.5px;text-align:center}
+@media(max-width:560px){.stmt-sheet{margin:0;border-radius:0;padding:22px 18px;min-height:100vh}}
+@media print{
+  body{background:#fff!important}
+  body>*:not(.stmt-overlay){display:none!important}
+  .stmt-overlay{position:static!important;display:block!important;background:#fff!important;overflow:visible!important}
+  .stmt-toolbar{display:none!important}
+  .stmt-sheet{box-shadow:none!important;margin:0!important;max-width:none!important;border-radius:0!important;padding:0!important}
+}
 .acctcards{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
 .filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;align-items:center}
 .filters .search{flex:1 1 200px;margin-bottom:0}
@@ -385,6 +421,7 @@ td.r,th.r{text-align:right}
 
 <div id="gate" aria-hidden="true"></div>
 <div class="lightbox" id="lightbox" onclick="this.classList.remove('on')"><img id="lightboxImg" alt="Comprobante"></div>
+<div class="stmt-overlay" id="stmtOverlay"></div>
 
 <div class="scrim" id="scrim">
   <div class="modal" id="modal" role="dialog" aria-modal="true"></div>
@@ -891,6 +928,7 @@ function viewClienteDetalle(){
         <button class="btn sm ghost icon danger" title="Eliminar cliente" onclick="delCliente('${c.id}')">${svgIco('<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/>',16)}</button>
       </div>
     </div>
+    ${recs.length?`<div style="margin-top:14px"><button class="btn primary" style="width:100%;justify-content:center" onclick="estadoCuenta('${c.id}')">${svgIco('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M9 13h6M9 17h4"/>',16)}Estado de cuenta</button></div>`:""}
     <div class="grid" style="grid-template-columns:1fr 1fr;gap:12px;margin-top:16px">
       <div class="tile" style="box-shadow:none"><div class="lbl">Pendiente total</div><div class="val sm num" style="color:var(--neg)">${pend.length?pend.join(" · "):money(0,"CRC")}</div></div>
       <div class="tile" style="box-shadow:none"><div class="lbl">Facturado histórico</div><div class="val sm num">${tot.length?tot.join(" · "):money(0,"CRC")}</div></div>
@@ -899,6 +937,97 @@ function viewClienteDetalle(){
   <div class="section-head" style="margin-top:0"><h2>Deudas</h2><button class="btn sm primary" onclick="formDeuda(null,'${c.id}')">Agregar deuda</button></div>
   ${cards}`;
 }
+
+/* ========================================================================
+   ESTADO DE CUENTA por cliente — documento compartible (WhatsApp / imprimir)
+   ======================================================================== */
+const _estLbl={pagado:["sb-pag","Pagado"],parcial:["sb-par","Parcial"],pendiente:["sb-pend","Pendiente"],vencido:["sb-venc","Vencido"]};
+function _estRecs(cid){return S.receivables.filter(r=>r.clienteId===cid)
+  .sort((a,b)=>(a.fechaVencimiento||a.fechaCreacion||"").localeCompare(b.fechaVencimiento||b.fechaCreacion||""));}
+function _curConActividad(recs){return ["CRC","USD"].filter(cur=>recs.some(r=>r.moneda===cur&&(+r.montoOriginal||0)>0));}
+function estadoCuenta(cid){
+  const c=clientById(cid);if(!c)return;
+  const recs=_estRecs(cid);
+  if(!recs.length){toast("Este cliente no tiene deudas registradas");return;}
+  const neg=(S.profile.nombre||"").trim();
+  const sinpe=(remCfg().sinpe||"").trim();
+  const rows=recs.map(r=>{const e=recEstado(r),ab=recAbonado(r),pend=recPendiente(r);const[cls,lbl]=_estLbl[e]||_estLbl.pendiente;
+    return `<tr>
+      <td>${fmtDate(r.fechaCreacion)}${r.fechaVencimiento?`<br><span style="color:#7d8c83;font-size:11px">vence ${fmtDate(r.fechaVencimiento)}</span>`:""}</td>
+      <td>${esc(r.descripcion||"Deuda")} <span class="stmt-badge ${cls}">${lbl}</span></td>
+      <td class="r">${money(r.montoOriginal,r.moneda)}</td>
+      <td class="r">${money(ab,r.moneda)}</td>
+      <td class="r"><b>${money(pend,r.moneda)}</b></td>
+    </tr>`;}).join("");
+  const sum=(cur,fn)=>recs.filter(r=>r.moneda===cur).reduce((s,r)=>s+fn(r),0);
+  const totals=_curConActividad(recs).map(cur=>{const fact=sum(cur,r=>+r.montoOriginal||0),ab=sum(cur,recAbonado),pend=sum(cur,recPendiente);
+    return `<div class="row"><span>Facturado (${cur})</span><span>${money(fact,cur)}</span></div>
+      <div class="row"><span>Abonado (${cur})</span><span>−${money(ab,cur)}</span></div>
+      <div class="row grand"><span>Saldo pendiente (${cur})</span><span>${money(pend,cur)}</span></div>`;}).join("");
+  const hayPend=_curConActividad(recs).some(cur=>sum(cur,recPendiente)>0);
+  const sheet=`<div class="stmt-sheet" id="stmtSheet">
+    <div class="stmt-head">
+      <div class="stmt-brand"><div class="stmt-logo">₡</div>
+        <div><b>${esc(neg||"Mi Finanzas")}</b><br><small>${neg?"Estado de cuenta de cliente":"Control de cobros"}</small></div></div>
+      <div class="stmt-title"><h3>Estado de cuenta</h3><small>Emitido: ${fmtDate(todayISO())}</small></div>
+    </div>
+    <div class="stmt-meta">
+      <div><div class="k">Cliente</div><b>${esc(c.nombre)}</b>${c.telefono?`<br>${esc(c.telefono)}`:""}${c.email?`<br>${esc(c.email)}`:""}</div>
+      <div style="text-align:right"><div class="k">Deudas</div>${recs.length} registro(s)</div>
+    </div>
+    <table>
+      <thead><tr><th>Fecha</th><th>Detalle</th><th class="r">Facturado</th><th class="r">Abonado</th><th class="r">Pendiente</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>
+    <div class="stmt-tot">${totals}</div>
+    ${hayPend&&sinpe?`<div class="stmt-pay"><b>Para pagar por SINPE Móvil:</b> ${esc(sinpe)}${neg?` (${esc(neg)})`:""}. Al pagar, por favor envíe el comprobante.</div>`:""}
+    <div class="stmt-foot">Documento generado con Mi Finanzas · ${fmtDate(todayISO())}${neg?` · ${esc(neg)}`:""}</div>
+  </div>`;
+  const ph=normPhone(c.telefono);
+  const toolbar=`<div class="stmt-toolbar no-print">
+    <button class="btn ghost sm" onclick="closeEstado()">${svgIco('<path d="M15 18l-6-6 6-6"/>',16)}Volver</button>
+    <span class="sp"></span>
+    <button class="btn sm" onclick="copyEstado('${cid}')">${svgIco('<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/>',15)}Copiar</button>
+    <a class="btn wa sm" href="${waEstadoLink(cid)}" target="_blank" rel="noopener" ${ph?'':'title="Sin teléfono: elige el contacto en WhatsApp"'}>${icoWA()}WhatsApp</a>
+    <button class="btn primary sm" onclick="printEstado()">${svgIco('<path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v8H6z"/>',15)}Descargar / Imprimir</button>
+  </div>`;
+  const ov=document.getElementById("stmtOverlay");
+  ov.innerHTML=toolbar+sheet;
+  ov.classList.add("on");
+  ov.scrollTop=0;
+  document.body.style.overflow="hidden";
+}
+function closeEstado(){const ov=document.getElementById("stmtOverlay");ov.classList.remove("on");ov.innerHTML="";document.body.style.overflow="";}
+function printEstado(){window.print();}
+function estadoTexto(cid){
+  const c=clientById(cid);if(!c)return"";
+  const recs=_estRecs(cid);
+  const neg=(S.profile.nombre||"").trim();
+  const sinpe=(remCfg().sinpe||"").trim();
+  const L=[];
+  L.push(`*Estado de cuenta*${neg?` — ${neg}`:""}`);
+  L.push(`Cliente: ${c.nombre}`);
+  L.push(`Fecha: ${fmtDate(todayISO())}`);
+  L.push("");
+  recs.forEach(r=>{const pend=recPendiente(r),ab=recAbonado(r);
+    L.push(`• ${r.descripcion||"Deuda"} — pendiente ${money(pend,r.moneda)}${pend<=0?" (saldado)":""}`);
+    L.push(`   facturado ${money(r.montoOriginal,r.moneda)} · abonado ${money(ab,r.moneda)}${r.fechaVencimiento?` · vence ${fmtDate(r.fechaVencimiento)}`:""}`);
+  });
+  L.push("");
+  const sum=(cur,fn)=>recs.filter(r=>r.moneda===cur).reduce((s,r)=>s+fn(r),0);
+  const pends=_curConActividad(recs).map(cur=>money(sum(cur,recPendiente),cur));
+  L.push(`*Saldo pendiente: ${pends.join(" · ")||money(0,"CRC")}*`);
+  if(sinpe&&pends.length)L.push(`Para pagar por SINPE Móvil: ${sinpe}. Gracias.`);
+  return L.join("\n");
+}
+function waEstadoLink(cid){const c=clientById(cid)||{};const ph=normPhone(c.telefono);
+  return (ph?`https://wa.me/${ph}`:"https://wa.me/")+`?text=${encodeURIComponent(estadoTexto(cid))}`;}
+function copyEstado(cid){const t=estadoTexto(cid);
+  const done=()=>toast("Estado de cuenta copiado");
+  if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(done).catch(()=>fallbackCopy(t,done));}
+  else fallbackCopy(t,done);
+}
+function fallbackCopy(t,done){try{const ta=document.createElement("textarea");ta.value=t;ta.style.position="fixed";ta.style.opacity="0";document.body.appendChild(ta);ta.select();document.execCommand("copy");document.body.removeChild(ta);done();}catch(e){toast("No se pudo copiar");}}
 
 /* ========================================================================
    VISTA: POR COBRAR
